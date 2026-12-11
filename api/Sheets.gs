@@ -33,8 +33,13 @@ const SHEETS_SCHEMA = {
  * "12e45678" into scientific notation.
  */
 const SHEETS_FORMATS = {
+  // Every text column. Plain text also stops "1/2" becoming a date and a
+  // leading "=" becoming a formula.
   '@': ['event_id', 'day_id', 'contact_id', 'organizer_contact_id',
-        'client_contact_id', 'phone', 'start_time', 'end_time'],
+        'client_contact_id', 'phone', 'start_time', 'end_time',
+        'event_name', 'organizer', 'client_name', 'location', 'map_link',
+        'payment_status', 'notes', 'created_by', 'updated_by',
+        'day_name', 'name', 'email', 'company'],
   'yyyy-mm-dd': ['first_date', 'last_date', 'date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],
   '#,##0': ['advance_paid', 'travel_charges', 'total_amount', 'balance_due']
@@ -52,6 +57,63 @@ function sheets_tab(ss, name) {
   const sheet = ss.getSheetByName(name);
   if (!sheet) throw new Error('The "' + name + '" tab is missing from the Spreadsheet.');
   return sheet;
+}
+
+/**
+ * Reads a whole tab with one getValues(): { sheet, map, width, rows, count }.
+ * rows are raw arrays (every column, including ones we don't know about), so
+ * writing them back preserves anything added by hand.
+ */
+function sheets_readTable(sheet, required) {
+  const width = sheet.getLastColumn();
+  if (!width) throw new Error('The "' + sheet.getName() + '" tab has no header row. Run setupProject().');
+  const height = Math.max(sheet.getLastRow(), 1);
+  const values = sheet.getRange(1, 1, height, width).getValues();
+  const map = {};
+  values[0].forEach(function (h, i) {
+    const name = String(h).trim();
+    if (name && !(name in map)) map[name] = i;
+  });
+  (required || []).forEach(function (name) {
+    if (!(name in map)) throw new Error('The "' + sheet.getName() + '" tab has no "' + name + '" column. Run setupProject().');
+  });
+  const rows = values.slice(1);
+  return { sheet: sheet, map: map, width: width, rows: rows, count: rows.length };
+}
+
+/** Cell value by header name. */
+function sheets_get(table, row, name) {
+  return row[table.map[name]];
+}
+
+/** Sets a cell by header name; ignores names the tab doesn't have. */
+function sheets_set(table, row, name, value) {
+  if (name in table.map) row[table.map[name]] = value;
+}
+
+/** A blank row the width of the tab. */
+function sheets_blankRow(table) {
+  return new Array(table.width).fill('');
+}
+
+/**
+ * Writes table.rows back over the body in one setValues(), and clears any
+ * rows left over from a longer previous version.
+ */
+function sheets_writeTable(table) {
+  const sheet = table.sheet;
+  const needed = table.rows.length + 1;
+  if (needed > sheet.getMaxRows()) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), needed - sheet.getMaxRows() + 100);
+    setup_formats(sheet);
+  }
+  if (table.rows.length) {
+    sheet.getRange(2, 1, table.rows.length, table.width).setValues(table.rows);
+  }
+  if (table.count > table.rows.length) {
+    sheet.getRange(2 + table.rows.length, 1, table.count - table.rows.length, table.width).clearContent();
+  }
+  table.count = table.rows.length;
 }
 
 /**

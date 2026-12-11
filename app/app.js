@@ -1,44 +1,272 @@
-// Phase 1: a passcode box and one ping round trip. Nothing else.
-import { callApi, getPasscode, setPasscode, clearPasscode } from './store.js';
+// Controller: session gate, hash router, list views, header sync status.
+import * as store from './store.js';
+import { renderEventForm } from './form.js';
+import { esc, rupees, dateRange, displayId, isTmpId, todayIso } from './format.js';
 
-const form = document.getElementById('passcode-form');
-const input = document.getElementById('passcode');
-const status = document.getElementById('status');
-const forget = document.getElementById('forget');
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+const statusEl = document.getElementById('sync-status');
+const roleEl = document.getElementById('role');
 
-function show(message, kind) {
-  status.textContent = message;
-  status.dataset.kind = kind;
+// ---------- passcode screen ----------
+
+function renderPasscode() {
+  nav.hidden = true;
+  roleEl.hidden = true;
+  statusEl.hidden = true;
+  main.innerHTML = `
+    <form class="passcode" autocomplete="off">
+      <h2>Enter your passcode</h2>
+      <p class="hint">Once per phone. It decides what you can do.</p>
+      <input id="passcode" type="password" autocapitalize="off" spellcheck="false" required>
+      <button type="submit">Enter</button>
+      <p class="status" role="status" aria-live="polite"></p>
+    </form>`;
+  const form = main.querySelector('form');
+  const out = form.querySelector('.status');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const passcode = form.querySelector('#passcode').value.trim();
+    if (!passcode) return;
+    out.textContent = 'Checking…';
+    try {
+      const res = await store.callApi('ping', { passcode });
+      if (!res.ok) {
+        out.textContent = res.message || 'Rejected.';
+        return;
+      }
+      if (!store.setSession(passcode, res.role)) {
+        out.textContent = 'This phone would not store the passcode. Is private browsing on?';
+        return;
+      }
+      location.hash = '#/events';
+      start();
+    } catch (err) {
+      out.textContent = `Could not reach the server. ${err.message}`;
+    }
+  });
 }
 
-async function ping(passcode) {
-  show('Checking…', 'info');
-  try {
-    const res = await callApi('ping', { passcode });
-    if (res.ok) {
-      setPasscode(passcode);
-      show(`Connected. Role: ${res.role}`, 'ok');
-      forget.hidden = false;
-    } else {
-      show(res.message || 'Rejected.', 'error');
+// ---------- events list ----------
+
+function eventRow(e) {
+  const who = e.organizer || e.client_name;
+  return `
+    <li>
+      <a class="event-row ${e._error ? 'has-error' : ''}" href="#/event/${encodeURIComponent(e.event_id)}">
+        <span class="when">${esc(dateRange(e.first_date, e.last_date))}${e.day_count > 1 ? ` · ${e.day_count} days` : ''}</span>
+        <span class="name">${esc(e.event_name || 'Untitled event')}</span>
+        ${who ? `<span class="who">${esc(who)}</span>` : ''}
+        ${e.location ? `<span class="where">${esc(e.location)}</span>` : ''}
+        <span class="meta">
+          <span class="id ${isTmpId(e.event_id) ? 'unnumbered' : ''}">${esc(displayId(e.event_id))}</span>
+          <span class="total">${e.total_amount === '' ? '' : esc(rupees(e.total_amount))}</span>
+        </span>
+        ${e._error ? `<span class="error">Not synced: ${esc(e._error)}</span>` : ''}
+      </a>
+    </li>`;
+}
+
+function renderEvents() {
+  const today = todayIso();
+  const all = store.listEvents();
+  const upcoming = all.filter((e) => (e.last_date || e.first_date) >= today)
+    .sort((a, b) => a.first_date.localeCompare(b.first_date));
+  const past = all.filter((e) => (e.last_date || e.first_date) < today)
+    .sort((a, b) => b.first_date.localeCompare(a.first_date));
+
+  if (!all.length) {
+    main.innerHTML = `
+      <div class="empty">
+        <p>No events yet.</p>
+        <a class="button" href="#/add">Add the first event</a>
+      </div>`;
+    return;
+  }
+  main.innerHTML = `
+    <section>
+      <h2>Upcoming</h2>
+      ${upcoming.length ? `<ul class="events">${upcoming.map(eventRow).join('')}</ul>` : '<p class="empty">Nothing coming up.</p>'}
+    </section>
+    ${past.length ? `<section><h2>Past</h2><ul class="events">${past.map(eventRow).join('')}</ul></section>` : ''}`;
+}
+
+// ---------- contacts ----------
+
+function renderContacts() {
+  main.innerHTML = `
+    <h2>Contacts</h2>
+    <input class="search" type="search" placeholder="Search name, company or phone" autocomplete="off">
+    <ul class="contacts"></ul>`;
+  const input = main.querySelector('.search');
+  const list = main.querySelector('.contacts');
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    const items = store.listContacts().filter((c) =>
+      !q || [c.name, c.company, c.phone, c.email].some((v) => String(v || '').toLowerCase().includes(q)));
+    list.innerHTML = items.length
+      ? items.map((c) => `
+          <li><a class="contact-row" href="#/contact/${encodeURIComponent(c.contact_id)}">
+            <span class="name">${esc(c.name)}</span>
+            <span class="hint">${esc([c.company, c.phone].filter(Boolean).join(' · '))}</span>
+          </a></li>`).join('')
+      : `<p class="empty">${q ? 'No match.' : 'No contacts yet. They are added from the event form.'}</p>`;
+  };
+  input.addEventListener('input', draw);
+  draw();
+}
+
+function renderContact(id) {
+  const c = store.getContact(id);
+  if (!c) {
+    main.innerHTML = '<p class="empty">Contact not found. <a href="#/contacts">Back</a></p>';
+    return;
+  }
+  const events = store.listEvents()
+    .filter((e) => e.organizer_contact_id === id || e.client_contact_id === id)
+    .sort((a, b) => b.first_date.localeCompare(a.first_date));
+  main.innerHTML = `
+    <a class="back" href="#/contacts">‹ Contacts</a>
+    <form class="contact-form" novalidate>
+      <h2>${esc(c.name)}</h2>
+      <p class="contact-links">
+        ${c.phone ? `<a class="button secondary" href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">Call ${esc(c.phone)}</a>` : ''}
+        ${c.email ? `<a class="button secondary" href="mailto:${esc(c.email)}">Email</a>` : ''}
+      </p>
+      <label class="field">Name <input name="name" required value="${esc(c.name)}"></label>
+      <label class="field">Phone <input name="phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
+      <label class="field">Email <input name="email" type="email" inputmode="email" value="${esc(c.email)}"></label>
+      <label class="field">Company <input name="company" value="${esc(c.company)}"></label>
+      <label class="field">Notes <textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
+      <p class="error" role="alert" hidden></p>
+      <button type="submit">Save contact</button>
+    </form>
+    <section>
+      <h2>Events</h2>
+      ${events.length ? `<ul class="events">${events.map(eventRow).join('')}</ul>` : '<p class="empty">No events linked to this contact.</p>'}
+    </section>`;
+  const form = main.querySelector('form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = (n) => form.querySelector(`[name=${n}]`).value.trim();
+    const err = form.querySelector('.error');
+    if (!val('name')) {
+      err.textContent = 'A contact needs a name.';
+      err.hidden = false;
+      return;
     }
-  } catch (err) {
-    show(`Could not reach the server. ${err.message}`, 'error');
+    const res = store.saveContact({
+      contact_id: id, name: val('name'), phone: val('phone'), email: val('email'),
+      company: val('company'), notes: val('notes'),
+    });
+    if (!res.ok) {
+      err.textContent = res.error;
+      err.hidden = false;
+      return;
+    }
+    store.sync();
+    location.hash = '#/contacts';
+  });
+}
+
+// ---------- router ----------
+
+function route() {
+  if (!store.getPasscode() || !store.getRole()) {
+    renderPasscode();
+    return;
+  }
+  nav.hidden = false;
+  const [, view, param] = location.hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
+  const id = param ? decodeURIComponent(param) : '';
+  nav.querySelectorAll('a').forEach((a) => {
+    const v = view || 'events';
+    a.classList.toggle('active', a.dataset.view === (v === 'event' || v === 'contact' ? `${v}s` : v));
+  });
+  window.scrollTo(0, 0);
+
+  const afterSave = () => {
+    location.hash = '#/events';
+    store.sync();
+  };
+
+  switch (view) {
+    case 'add':
+      renderEventForm(main, { eventId: null, role: store.getRole(), onSaved: afterSave });
+      break;
+    case 'event':
+      renderEventForm(main, { eventId: id, role: store.getRole(), onSaved: afterSave });
+      break;
+    case 'contacts':
+      renderContacts();
+      break;
+    case 'contact':
+      renderContact(id);
+      break;
+    default:
+      if (location.hash !== '#/events') {
+        history.replaceState(null, '', '#/events');
+      }
+      renderEvents();
   }
 }
 
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const passcode = input.value.trim();
-  if (passcode) ping(passcode);
+// List views re-render when a sync lands; forms never do (she may be typing).
+function refreshIfListView() {
+  const view = (location.hash.match(/^#\/([^/]*)/) || [])[1] || 'events';
+  if (view === 'events') renderEvents();
+  else if (view === 'contacts' && !main.querySelector('.search:focus')) renderContacts();
+}
+
+// ---------- header status ----------
+
+function renderStatus(s) {
+  let text;
+  let kind;
+  if (s.phase === 'syncing') { text = s.pending ? `Syncing ${s.pending}…` : 'Syncing…'; kind = 'busy'; }
+  else if (s.phase === 'error') { text = 'Sync failed · retry'; kind = 'error'; }
+  else if (s.pending) { text = `${s.pending} pending`; kind = 'pending'; }
+  else { text = 'All saved'; kind = 'ok'; }
+  statusEl.textContent = text;
+  statusEl.dataset.kind = kind;
+  statusEl.title = s.message || '';
+
+  const box = document.getElementById('notices');
+  box.hidden = !s.notices.length;
+  box.innerHTML = s.notices.length
+    ? `${s.notices.map((n) => `<p>${esc(n)}</p>`).join('')}<button type="button" class="link">Dismiss</button>`
+    : '';
+}
+
+statusEl.addEventListener('click', () => store.sync());
+document.getElementById('notices').addEventListener('click', (e) => {
+  if (e.target.closest('button')) store.dismissNotices();
+});
+roleEl.addEventListener('click', () => {
+  if (!confirm('Sign out on this phone? Events saved here stay here.')) return;
+  store.clearSession();
+  route();
 });
 
-forget.addEventListener('click', () => {
-  clearPasscode();
-  input.value = '';
-  forget.hidden = true;
-  show('Passcode forgotten on this device.', 'info');
-});
+// ---------- start ----------
 
-const cached = getPasscode();
-if (cached) ping(cached);
+let started = false;
+function start() {
+  route();
+  if (!store.getPasscode()) return;
+  roleEl.textContent = store.getRole() === 'owner' ? 'Owner' : 'Signed in';
+  roleEl.hidden = false;
+  statusEl.hidden = false;
+  if (!started) {
+    started = true;
+    window.addEventListener('hashchange', route);
+    store.onChange((s) => {
+      renderStatus(s);
+      if (s.phase === 'idle') refreshIfListView();
+    });
+  }
+  renderStatus(store.getStatus());
+  store.sync(); // trigger: app open
+}
+
+start();

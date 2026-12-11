@@ -5,7 +5,8 @@
  * body, so the browser never sends a CORS preflight (Apps Script cannot
  * answer one). Parse e.postData.contents; never expect application/json.
  *
- * Phase 1: only `ping` exists.
+ * ops: ping (validate passcode, return role), pull (everything), push
+ * (upsert, delete, return everything plus tmp -> real id mapping).
  */
 function doPost(e) {
   try {
@@ -28,19 +29,81 @@ function doPost(e) {
     switch (req.op) {
       case 'ping':
         return util_json({ ok: true, role: role });
+      case 'pull':
+        return util_json(code_pull(role));
+      case 'push':
+        return util_json(code_push(req, role));
       default:
         return util_error('bad_op', 'Unknown operation: ' + String(req.op));
     }
   } catch (err) {
+    if (err && err.code) return util_error(err.code, err.message);
     console.error('doPost failed', err && err.stack ? err.stack : err);
     return util_error('server_error', 'The server hit an error: ' + (err && err.message ? err.message : err));
   }
 }
 
+function code_readTables(ss) {
+  return {
+    events: sheets_readTable(sheets_tab(ss, SHEETS_TAB_EVENTS), EVENTS_COLUMNS),
+    days: sheets_readTable(sheets_tab(ss, SHEETS_TAB_DAYS), DAYS_COLUMNS),
+    contacts: sheets_readTable(sheets_tab(ss, SHEETS_TAB_CONTACTS), CONTACTS_COLUMNS)
+  };
+}
+
+function code_state(tables, tz) {
+  return {
+    events: events_toJson(tables.events, tz),
+    days: days_toJson(tables.days, tz),
+    contacts: contacts_toJson(tables.contacts)
+  };
+}
+
+/** Runs fn while holding the script lock, always releasing it. */
+function code_withLock(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) util_fail('busy', 'The register is busy. Try again in a moment.');
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function code_pull(role) {
+  return code_withLock(function () {
+    const tables = code_readTables(sheets_open());
+    return Object.assign({ ok: true, role: role }, code_state(tables, util_tz()));
+  });
+}
+
+function code_push(req, role) {
+  // Validate (and refuse owner-only actions) before taking the lock.
+  const contacts = contacts_parse(req.contacts);
+  const events = events_parse(req, role);
+
+  return code_withLock(function () {
+    const tables = code_readTables(sheets_open());
+    const result = { mapping: {}, rejected: contacts.rejected.concat(events.rejected) };
+    const now = new Date();
+
+    contacts_apply(tables.contacts, contacts.items);
+    const tmpMap = events_apply(tables, events, role, now, result);
+
+    if (contacts.items.length) sheets_writeTable(tables.contacts);
+    if (events.items.length || events.deleted.length) {
+      sheets_writeTable(tables.events);
+      sheets_writeTable(tables.days);
+    }
+    if (Object.keys(result.mapping).length) events_tmpMapSave(tmpMap);
+
+    return Object.assign({ ok: true, role: role }, code_state(tables, util_tz()), result);
+  });
+}
+
 /**
- * Run from the editor once after the first push. It grants the script its
- * authorisation, then confirms doPost and the passcode properties are wired up.
- * Logs roles only, never the passcodes.
+ * Run from the editor after a push. Grants authorisation and confirms the
+ * passcode properties resolve. Logs roles only, never the passcodes.
  */
 function code_selfTest() {
   const props = PropertiesService.getScriptProperties();

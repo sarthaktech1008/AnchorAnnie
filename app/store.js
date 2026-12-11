@@ -1,6 +1,13 @@
-// Local storage and the endpoint call.
-// Phase 1: the cached passcode and a single POST helper. The event store and
-// sync queue arrive in later phases.
+// The phone's copy of the register, and syncing it with the Sheet.
+//
+// Everything lives in ONE localStorage key as one JSON blob, read, changed and
+// written back whole, so a save can never half-happen. Every localStorage call
+// is wrapped: it can throw (private browsing, storage pressure), and a throw
+// must never lose what she just typed.
+//
+// Saves are local and instant. sync() talks to the endpoint in the background.
+
+import { isTmpId } from './format.js';
 
 // The Apps Script /exec URL of the ONE long-lived deployment. Never create a
 // second deployment: a new one mints a new URL and the app would silently
@@ -9,20 +16,23 @@
 export const API_URL = 'https://script.google.com/macros/s/AKfycbyRkoSKt1Px6Ka7XwQ4cuJvjgUjh_M9KcvpyqxmbZBrA083B6COwJ0icPJcakWEcZZf/exec';
 
 const PASSCODE_KEY = 'anchor.passcode';
+const ROLE_KEY = 'anchor.role';
+const STORE_KEY = 'anchor.store.v1';
 
-// localStorage can throw (private browsing, storage pressure). Every call is wrapped.
-export function getPasscode() {
+// ---------- session ----------
+
+function readKey(key) {
   try {
-    return localStorage.getItem(PASSCODE_KEY) || '';
+    return localStorage.getItem(key) || '';
   } catch (err) {
     console.error('localStorage read failed', err);
     return '';
   }
 }
 
-export function setPasscode(passcode) {
+function writeKey(key, value) {
   try {
-    localStorage.setItem(PASSCODE_KEY, passcode);
+    localStorage.setItem(key, value);
     return true;
   } catch (err) {
     console.error('localStorage write failed', err);
@@ -30,17 +40,172 @@ export function setPasscode(passcode) {
   }
 }
 
-export function clearPasscode() {
+export const getPasscode = () => readKey(PASSCODE_KEY);
+export const getRole = () => readKey(ROLE_KEY);
+
+export function setSession(passcode, role) {
+  return writeKey(PASSCODE_KEY, passcode) && writeKey(ROLE_KEY, role);
+}
+
+/** Signs this device out. Unsynced changes are kept: the next passcode pushes them. */
+export function clearSession() {
   try {
     localStorage.removeItem(PASSCODE_KEY);
+    localStorage.removeItem(ROLE_KEY);
   } catch (err) {
     console.error('localStorage remove failed', err);
   }
 }
 
-// POST to the endpoint. Content-Type MUST be text/plain and there must be NO
-// other headers: anything else triggers a CORS preflight that Apps Script
-// cannot answer. Resolves to the parsed JSON; rejects on network or parse failure.
+// ---------- the store ----------
+
+function emptyState() {
+  return { events: {}, days: {}, contacts: {}, deleted: [], aliases: {}, syncedAt: null };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    return raw ? Object.assign(emptyState(), JSON.parse(raw)) : emptyState();
+  } catch (err) {
+    console.error('Could not read the local register', err);
+    return emptyState();
+  }
+}
+
+let state = loadState();
+
+/** Writes the whole next state. Only adopts it if the write succeeded. */
+function commit(next) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+  } catch (err) {
+    console.error('Could not save the local register', err);
+    return false;
+  }
+  state = next;
+  return true;
+}
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+function randomHex8() {
+  const b = new Uint8Array(4);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+export const newShortId = randomHex8;
+
+/** Resolves a tmp- id that has since been numbered. */
+function resolveId(id) {
+  return state.aliases[id] || id;
+}
+
+// ---------- reads ----------
+
+export function listEvents() {
+  return Object.values(state.events);
+}
+
+export function getEvent(id) {
+  return state.events[resolveId(id)] || null;
+}
+
+export function daysFor(eventId) {
+  const id = resolveId(eventId);
+  return Object.values(state.days)
+    .filter((d) => d.event_id === id)
+    .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+}
+
+export function listContacts() {
+  return Object.values(state.contacts).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function getContact(id) {
+  return state.contacts[id] || null;
+}
+
+export function eventIdExists(id) {
+  return Boolean(state.events[id]);
+}
+
+export function pendingCount() {
+  const dirty = (o) => Object.values(o).filter((x) => x._dirty).length;
+  return dirty(state.events) + dirty(state.contacts) + state.deleted.length;
+}
+
+// ---------- writes (local, instant) ----------
+
+/**
+ * Saves an event, its full set of days, and any contacts created inline.
+ * Returns { ok, id } or { ok: false, error }. Never touches the network.
+ */
+export function saveEvent({ event, days, newContacts = [] }) {
+  const next = clone(state);
+  const isNew = !event.event_id;
+  const id = isNew ? `tmp-${randomHex8()}` : resolveId(event.event_id);
+  const prev = next.events[id] || {};
+
+  const sorted = [...days].sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+  const total = event.total_amount;
+  const advance = event.advance_paid;
+
+  next.events[id] = {
+    ...prev,
+    ...event,
+    event_id: id,
+    first_date: sorted[0].date,
+    last_date: sorted[sorted.length - 1].date,
+    day_count: sorted.length,
+    balance_due: total === '' ? '' : Number(total) - (advance === '' ? 0 : Number(advance)),
+    _dirty: true,
+    _rev: (prev._rev || 0) + 1,
+    _error: '',
+  };
+
+  for (const d of Object.values(next.days)) {
+    if (d.event_id === id) delete next.days[d.day_id];
+  }
+  sorted.forEach((d, i) => {
+    next.days[d.day_id] = { ...d, event_id: id, day_number: i + 1 };
+  });
+
+  for (const c of newContacts) {
+    next.contacts[c.contact_id] = { ...c, _dirty: true, _rev: 1 };
+  }
+
+  if (!commit(next)) return { ok: false, error: 'Could not save on this phone. Storage may be full or blocked.' };
+  return { ok: true, id };
+}
+
+export function saveContact(contact) {
+  const next = clone(state);
+  const prev = next.contacts[contact.contact_id] || {};
+  next.contacts[contact.contact_id] = { ...prev, ...contact, _dirty: true, _rev: (prev._rev || 0) + 1 };
+  if (!commit(next)) return { ok: false, error: 'Could not save on this phone.' };
+  return { ok: true };
+}
+
+/** Owner only (the endpoint enforces it too). */
+export function deleteEvent(eventId) {
+  const next = clone(state);
+  const id = resolveId(eventId);
+  delete next.events[id];
+  for (const d of Object.values(next.days)) {
+    if (d.event_id === id) delete next.days[d.day_id];
+  }
+  if (!isTmpId(id) && !next.deleted.includes(id)) next.deleted.push(id);
+  if (!commit(next)) return { ok: false, error: 'Could not delete on this phone.' };
+  return { ok: true };
+}
+
+// ---------- network ----------
+
+/**
+ * POST to the endpoint. Content-Type MUST be text/plain and there must be NO
+ * other headers: anything else triggers a CORS preflight Apps Script cannot answer.
+ */
 export async function callApi(op, payload = {}) {
   const body = JSON.stringify({ ...payload, op, passcode: payload.passcode ?? getPasscode() });
   const res = await fetch(API_URL, {
@@ -53,8 +218,160 @@ export async function callApi(op, payload = {}) {
   try {
     return JSON.parse(text);
   } catch (err) {
-    // Usually means the deployment is not "Anyone" access, or not authorised yet,
-    // and Google returned an HTML page instead of our JSON.
     throw new Error(`The server did not return JSON (HTTP ${res.status}).`);
   }
+}
+
+// ---------- sync ----------
+
+const listeners = new Set();
+let status = { phase: 'idle', message: '', notices: [] };
+let inFlight = null;
+let again = false;
+
+export function onChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function getStatus() {
+  return { ...status, pending: pendingCount() };
+}
+
+function emit(patch) {
+  status = { ...status, ...patch };
+  const s = getStatus();
+  listeners.forEach((fn) => fn(s));
+}
+
+export function dismissNotices() {
+  emit({ notices: [] });
+}
+
+/** Pushes pending changes (or pulls if there are none). Safe to call any time. */
+export function sync() {
+  if (!getPasscode()) return Promise.resolve();
+  if (inFlight) {
+    again = true;
+    return inFlight;
+  }
+  inFlight = runSync().finally(() => {
+    inFlight = null;
+    if (again) {
+      again = false;
+      sync();
+    }
+  });
+  return inFlight;
+}
+
+async function runSync() {
+  emit({ phase: 'syncing', message: '' });
+
+  const events = Object.values(state.events).filter((e) => e._dirty);
+  const contacts = Object.values(state.contacts).filter((c) => c._dirty);
+  const deleted = [...state.deleted];
+  const sentRevs = {};
+  events.forEach((e) => { sentRevs[`e:${e.event_id}`] = e._rev; });
+  contacts.forEach((c) => { sentRevs[`c:${c.contact_id}`] = c._rev; });
+
+  let res;
+  try {
+    if (!events.length && !contacts.length && !deleted.length) {
+      res = await callApi('pull');
+    } else {
+      const strip = ({ _dirty, _rev, _error, ...rest }) => rest;
+      res = await callApi('push', {
+        events: events.map(strip),
+        days: events.flatMap((e) => daysFor(e.event_id)),
+        contacts: contacts.map(strip),
+        deleted: { events: deleted },
+      });
+    }
+  } catch (err) {
+    emit({ phase: 'error', message: navigator.onLine === false ? 'You are offline.' : err.message });
+    return;
+  }
+
+  if (!res.ok) {
+    emit({ phase: 'error', message: res.message || 'The server refused the sync.' });
+    return;
+  }
+
+  const notices = applyServer(res, sentRevs, deleted);
+  emit({ phase: 'idle', message: '', notices: [...status.notices, ...notices] });
+}
+
+/**
+ * Takes the server's full state as the truth, then lays back on top anything
+ * local that the server hasn't got yet: edits made while the request was in
+ * flight, and new events still waiting for a number.
+ */
+function applyServer(res, sentRevs, sentDeleted) {
+  const next = clone(state);
+  const notices = [];
+  const mapping = res.mapping || {};
+
+  // Swap each tmp- id for its real number.
+  for (const [tmp, real] of Object.entries(mapping)) {
+    const ev = next.events[tmp];
+    if (ev) {
+      delete next.events[tmp];
+      next.events[real] = { ...ev, event_id: real };
+      if (`e:${tmp}` in sentRevs) sentRevs[`e:${real}`] = sentRevs[`e:${tmp}`];
+    }
+    for (const d of Object.values(next.days)) {
+      if (d.event_id === tmp) d.event_id = real;
+    }
+    next.aliases[tmp] = real;
+  }
+
+  // Rejections: keep an unnumbered event locally with its error so it can be
+  // fixed; for anything else the server copy wins and we say why.
+  for (const r of res.rejected || []) {
+    if (r.type === 'event' && isTmpId(r.id) && next.events[r.id]) {
+      next.events[r.id]._error = r.message;
+      next.events[r.id]._dirty = false;
+    } else if (r.type === 'contact' && next.contacts[r.id]) {
+      next.contacts[r.id]._dirty = false;
+    }
+    notices.push(r.message);
+  }
+
+  const events = {};
+  const days = {};
+  const contacts = {};
+  (res.events || []).forEach((e) => { events[e.event_id] = e; });
+  (res.days || []).forEach((d) => { days[d.day_id] = d; });
+  (res.contacts || []).forEach((c) => { contacts[c.contact_id] = c; });
+
+  // Local work the server doesn't have yet stays.
+  for (const e of Object.values(next.events)) {
+    const changedSince = e._dirty && sentRevs[`e:${e.event_id}`] !== e._rev;
+    if (isTmpId(e.event_id) || changedSince) {
+      events[e.event_id] = e;
+      for (const d of Object.values(days)) if (d.event_id === e.event_id) delete days[d.day_id];
+      for (const d of Object.values(next.days)) if (d.event_id === e.event_id) days[d.day_id] = d;
+    }
+  }
+  for (const c of Object.values(next.contacts)) {
+    const changedSince = c._dirty && sentRevs[`c:${c.contact_id}`] !== c._rev;
+    if (changedSince) contacts[c.contact_id] = c;
+  }
+
+  // Deletions made while in flight still apply.
+  const stillDeleted = next.deleted.filter((id) => !sentDeleted.includes(id));
+  for (const id of stillDeleted) {
+    delete events[id];
+    for (const d of Object.values(days)) if (d.event_id === id) delete days[d.day_id];
+  }
+
+  next.events = events;
+  next.days = days;
+  next.contacts = contacts;
+  next.deleted = stillDeleted;
+  next.syncedAt = new Date().toISOString();
+
+  if (!commit(next)) notices.push('Synced, but this phone could not store the result.');
+  return notices;
 }
