@@ -2,7 +2,7 @@
 // inline contact pickers. Saving is local and instant; sync runs afterwards.
 
 import * as store from './store.js';
-import { esc, rupees, displayId, isTmpId, mapsSearchUrl, todayIso, addDaysIso } from './format.js';
+import { esc, rupees, displayId, isTmpId, mapsSearchUrl } from './format.js';
 
 const ID_PATTERN = /^\d{4}\/\d{3,}$/;
 
@@ -37,15 +37,16 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
           <input name="custom_id" placeholder="e.g. 2026/150" value="${esc(ev.custom_id || '')}" autocomplete="off">
         </label>` : ''}
 
-      <fieldset class="days">
-        <legend>Dates</legend>
-        <div class="day-list"></div>
-        <button type="button" class="secondary add-day">+ Add another day</button>
-      </fieldset>
-
-      <label class="field">Event name
+      <label class="field">Event name <span class="hint">e.g. Sharma wedding, JSW brand launch</span>
         <input name="event_name" required value="${esc(ev.event_name)}" autocomplete="off">
       </label>
+
+      <fieldset class="days">
+        <legend>Schedule</legend>
+        <p class="hint">Add each part separately: a Haldi and a Sangeet, or Day 1 and Day 2 of a launch. Parts can share a date and have their own venue.</p>
+        <div class="day-list"></div>
+        <button type="button" class="secondary add-day">+ Add another event</button>
+      </fieldset>
 
       <label class="field">Event by <span class="hint">event company; blank for a direct booking</span>
         <input name="organizer" list="organizer-list" value="${esc(ev.organizer)}" autocomplete="off">
@@ -110,19 +111,20 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
     row.innerHTML = `
       <div class="day-head"><span class="day-label"></span>
         <button type="button" class="link remove-day">Remove</button></div>
-      <label class="field">Date <input type="date" name="date" required value="${esc(d.date || '')}"></label>
-      <label class="field">Name <span class="hint">optional, e.g. Haldi</span>
+      <label class="field">Name <span class="hint">optional, e.g. Haldi, Sangeet</span>
         <input name="day_name" value="${esc(d.day_name || '')}" autocomplete="off"></label>
+      <label class="field">Date <input type="date" name="date" required value="${esc(d.date || '')}"></label>
       <label class="check"><input type="checkbox" name="all_day" ${allDay ? 'checked' : ''}> All day</label>
       <div class="times" ${allDay ? 'hidden' : ''}>
         <label class="field">Start <input type="time" name="start_time" value="${esc(d.start_time || '')}"></label>
         <label class="field">End <span class="hint">optional</span><input type="time" name="end_time" value="${esc(d.end_time || '')}"></label>
       </div>
-      <label class="field">Location <span class="hint">blank = same as event</span>
+      <label class="field">Venue <span class="hint">blank = the event's location below</span>
         <input name="day_location" value="${esc(d.location || '')}" autocomplete="off"></label>`;
     row.querySelector('[name=all_day]').addEventListener('change', (e) => {
       row.querySelector('.times').hidden = e.target.checked;
     });
+    row.querySelector('[name=day_name]').addEventListener('input', relabelDays);
     row.querySelector('.remove-day').addEventListener('click', () => {
       row.remove();
       relabelDays();
@@ -134,15 +136,16 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
   const relabelDays = () => {
     const rows = [...dayList.querySelectorAll('.day')];
     rows.forEach((r, i) => {
-      r.querySelector('.day-label').textContent = rows.length > 1 ? `Day ${i + 1}` : 'Day';
+      const name = r.querySelector('[name=day_name]').value.trim();
+      const base = rows.length > 1 ? `Event ${i + 1}` : 'When';
+      r.querySelector('.day-label').textContent = name ? `${base} · ${name}` : base;
       r.querySelector('.remove-day').hidden = rows.length === 1;
     });
   };
   (days.length ? days : [{}]).forEach((d) => addDayRow(d));
   form.querySelector('.add-day').addEventListener('click', () => {
-    const dates = [...dayList.querySelectorAll('[name=date]')].map((i) => i.value).filter(Boolean).sort();
-    const next = dates.length ? addDaysIso(dates[dates.length - 1], 1) : '';
-    addDayRow({ date: next }).querySelector('[name=date]').focus();
+    const dates = [...dayList.querySelectorAll('[name=date]')].map((i) => i.value).filter(Boolean);
+    addDayRow({ date: dates.length ? dates[dates.length - 1] : '' }).querySelector('[name=day_name]').focus();
   });
 
   // ----- contact pickers -----
@@ -189,7 +192,7 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
     const dayRecords = [];
     for (const r of dayRows) {
       const date = r.querySelector('[name=date]').value;
-      if (!date) return fail('Every day needs a date.', r.querySelector('[name=date]'));
+      if (!date) return fail('Every part of the event needs a date.', r.querySelector('[name=date]'));
       const allDayBox = r.querySelector('[name=all_day]').checked;
       const start = r.querySelector('[name=start_time]').value;
       const allDay = allDayBox || !start; // no time given means all day

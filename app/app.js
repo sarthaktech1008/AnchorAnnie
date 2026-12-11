@@ -49,12 +49,23 @@ function renderPasscode() {
 
 // ---------- events list ----------
 
+/** "Haldi + Sangeet", or "3 days" for unnamed parts on different dates. */
+function partsLabel(e) {
+  const parts = store.daysFor(e.event_id);
+  if (parts.length < 2) return '';
+  const names = parts.map((d) => d.day_name).filter(Boolean);
+  if (names.length === parts.length) return names.join(' + ');
+  const dates = new Set(parts.map((d) => d.date)).size;
+  return dates > 1 ? `${dates} days` : `${parts.length} parts`;
+}
+
 function eventRow(e) {
   const who = e.organizer || e.client_name;
+  const parts = partsLabel(e);
   return `
     <li>
       <a class="event-row ${e._error ? 'has-error' : ''}" href="#/event/${encodeURIComponent(e.event_id)}">
-        <span class="when">${esc(dateRange(e.first_date, e.last_date))}${e.day_count > 1 ? ` · ${e.day_count} days` : ''}</span>
+        <span class="when">${esc(dateRange(e.first_date, e.last_date))}${parts ? ` · ${esc(parts)}` : ''}</span>
         <span class="name">${esc(e.event_name || 'Untitled event')}</span>
         ${who ? `<span class="who">${esc(who)}</span>` : ''}
         ${e.location ? `<span class="where">${esc(e.location)}</span>` : ''}
