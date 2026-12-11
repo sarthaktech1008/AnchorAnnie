@@ -169,6 +169,12 @@ function phoneLink(phone, cls = 'tel') {
 
 // ---------- event page (read-only) ----------
 
+/** On the event page a person's name dials them: tap -> the phone's call prompt. */
+function personLink(name, phone) {
+  if (!phone) return esc(name);
+  return `<a class="tel person" href="${esc(telHref(phone))}">${esc(name)}<br><span class="hint">${esc(phone)}</span></a>`;
+}
+
 function callButton(contactId, role) {
   const c = contactId ? store.getContact(contactId) : null;
   if (!c || !c.phone) return '';
@@ -208,12 +214,10 @@ function renderEventDetail(id) {
 
       <h3>Booking</h3>
       ${row('Event by', esc(e.organizer) || '<span class="hint">Direct booking</span>')}
-      ${row('Contact', contact ? `<a href="#/contact/${encodeURIComponent(contact.contact_id)}">${esc(contact.name)}</a>${contact.phone ? `<br>${phoneLink(contact.phone)}` : ''}` : '')}
+      ${row('Contact', contact ? personLink(contact.name, contact.phone) : '')}
       ${(() => {
         const cl = e.client_contact_id ? store.getContact(e.client_contact_id) : null;
-        return row('Client', cl
-          ? `<a href="#/contact/${encodeURIComponent(cl.contact_id)}">${esc(e.client_name || cl.name)}</a>${cl.phone ? `<br>${phoneLink(cl.phone)}` : ''}`
-          : esc(e.client_name));
+        return row('Client', cl ? personLink(e.client_name || cl.name, cl.phone) : esc(e.client_name));
       })()}
       ${row('Location', e.location ? `<a href="${esc(e.map_link || mapsSearchUrl(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a>` : '')}
 
