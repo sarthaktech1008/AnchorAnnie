@@ -191,3 +191,10 @@ ul.events, ul.contacts { list-style: none; margin: 0; padding: 0; display: grid;
 .kv span:last-child { text-align: right; }
 .notes { white-space: pre-wrap; margin: 0; }
 .button.edit { width: 100%; margin-top: 24px; }
+
+/* ----- tappable phone numbers ----- */
+a.tel { font-weight: 600; font-variant-numeric: tabular-nums; }
+.contact-item { display: flex; gap: 8px; align-items: stretch; }
+.contact-item .contact-row { flex: 1; min-width: 0; }
+.button.call-sm { background: var(--ok); min-height: auto; padding: 0 16px; }
+.edit-contact { width: 100%; margin-top: 20px; }

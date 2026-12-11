@@ -150,12 +150,21 @@ function renderEvents() {
   });
 }
 
+// ---------- phone numbers: always tappable ----------
+
+const telHref = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`;
+
+/** A phone number as a link that opens the phone's dialer. */
+function phoneLink(phone, cls = 'tel') {
+  return phone ? `<a class="${cls}" href="${esc(telHref(phone))}">${esc(phone)}</a>` : '';
+}
+
 // ---------- event page (read-only) ----------
 
 function callButton(contactId, role) {
   const c = contactId ? store.getContact(contactId) : null;
   if (!c || !c.phone) return '';
-  return `<a class="button call" href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">Call ${esc(c.name)} <span class="hint">${esc(role)}</span></a>`;
+  return `<a class="button call" href="${esc(telHref(c.phone))}">Call ${esc(c.name)} <span class="hint">${esc(role)}</span></a>`;
 }
 
 function renderEventDetail(id) {
@@ -191,9 +200,13 @@ function renderEventDetail(id) {
 
       <h3>Booking</h3>
       ${row('Event by', esc(e.organizer) || '<span class="hint">Direct booking</span>')}
-      ${row('Contact', contact ? `<a href="#/contact/${encodeURIComponent(contact.contact_id)}">${esc(contact.name)}</a>` : '')}
-      ${row('Client', e.client_contact_id && store.getContact(e.client_contact_id)
-        ? `<a href="#/contact/${encodeURIComponent(e.client_contact_id)}">${esc(e.client_name)}</a>` : esc(e.client_name))}
+      ${row('Contact', contact ? `<a href="#/contact/${encodeURIComponent(contact.contact_id)}">${esc(contact.name)}</a>${contact.phone ? `<br>${phoneLink(contact.phone)}` : ''}` : '')}
+      ${(() => {
+        const cl = e.client_contact_id ? store.getContact(e.client_contact_id) : null;
+        return row('Client', cl
+          ? `<a href="#/contact/${encodeURIComponent(cl.contact_id)}">${esc(e.client_name || cl.name)}</a>${cl.phone ? `<br>${phoneLink(cl.phone)}` : ''}`
+          : esc(e.client_name));
+      })()}
       ${row('Location', e.location ? `<a href="${esc(e.map_link || mapsSearchUrl(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a>` : '')}
 
       <h3>Money</h3>
@@ -224,17 +237,20 @@ function renderContacts() {
       !q || [c.name, c.company, c.phone, c.email].some((v) => String(v || '').toLowerCase().includes(q)));
     list.innerHTML = items.length
       ? items.map((c) => `
-          <li><a class="contact-row" href="#/contact/${encodeURIComponent(c.contact_id)}">
-            <span class="name">${esc(c.name)}</span>
-            <span class="hint">${esc([c.company, c.phone].filter(Boolean).join(' · '))}</span>
-          </a></li>`).join('')
+          <li class="contact-item">
+            <a class="contact-row" href="#/contact/${encodeURIComponent(c.contact_id)}">
+              <span class="name">${esc(c.name)}</span>
+              ${c.company ? `<span class="hint">${esc(c.company)}</span>` : ''}
+            </a>
+            ${c.phone ? `<a class="button call-sm" href="${esc(telHref(c.phone))}" aria-label="Call ${esc(c.name)}">Call</a>` : ''}
+          </li>`).join('')
       : `<p class="empty">${q ? 'No match.' : 'No contacts yet. They are added from the event form.'}</p>`;
   };
   input.addEventListener('input', draw);
   draw();
 }
 
-function renderContact(id) {
+function renderContact(id, editing = false) {
   const c = store.getContact(id);
   if (!c) {
     main.innerHTML = '<p class="empty">Contact not found. <a href="#/contacts">Back</a></p>';
@@ -243,26 +259,42 @@ function renderContact(id) {
   const events = store.listEvents()
     .filter((e) => e.organizer_contact_id === id || e.client_contact_id === id)
     .sort((a, b) => b.first_date.localeCompare(a.first_date));
+  const eventsHtml = `
+    <section>
+      <h2>Events</h2>
+      ${events.length ? `<ul class="events">${events.map(eventRow).join('')}</ul>` : '<p class="empty">No events linked to this contact.</p>'}
+    </section>`;
+  const row = (label, value) => (value ? `<div class="kv"><span>${esc(label)}</span><span>${value}</span></div>` : '');
+
+  if (!editing) {
+    main.innerHTML = `
+      <a class="back" href="#/contacts">‹ Contacts</a>
+      <article class="event-detail">
+        <h2 class="title">${esc(c.name)}</h2>
+        ${c.company ? `<p class="when">${esc(c.company)}</p>` : ''}
+        ${c.phone ? `<div class="calls"><a class="button call" href="${esc(telHref(c.phone))}">Call ${esc(c.phone)}</a></div>` : ''}
+        ${row('Phone', phoneLink(c.phone))}
+        ${row('Email', c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '')}
+        ${c.notes ? `<h3>Notes</h3><p class="notes">${esc(c.notes)}</p>` : ''}
+        <button type="button" class="secondary edit-contact">Edit contact</button>
+      </article>
+      ${eventsHtml}`;
+    main.querySelector('.edit-contact').addEventListener('click', () => renderContact(id, true));
+    return;
+  }
+
   main.innerHTML = `
-    <a class="back" href="#/contacts">‹ Contacts</a>
+    <a class="back" href="#/contact/${encodeURIComponent(id)}">‹ ${esc(c.name)}</a>
     <form class="contact-form" novalidate>
-      <h2>${esc(c.name)}</h2>
-      <p class="contact-links">
-        ${c.phone ? `<a class="button secondary" href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">Call ${esc(c.phone)}</a>` : ''}
-        ${c.email ? `<a class="button secondary" href="mailto:${esc(c.email)}">Email</a>` : ''}
-      </p>
+      <h2>Edit contact</h2>
       <label class="field">Name <input name="name" required value="${esc(c.name)}"></label>
       <label class="field">Phone <input name="phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
       <label class="field">Email <input name="email" type="email" inputmode="email" value="${esc(c.email)}"></label>
       <label class="field">Company <input name="company" value="${esc(c.company)}"></label>
       <label class="field">Notes <textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
       <p class="error" role="alert" hidden></p>
-      <button type="submit">Save contact</button>
-    </form>
-    <section>
-      <h2>Events</h2>
-      ${events.length ? `<ul class="events">${events.map(eventRow).join('')}</ul>` : '<p class="empty">No events linked to this contact.</p>'}
-    </section>`;
+      <div class="actions"><button type="submit">Save contact</button></div>
+    </form>`;
   const form = main.querySelector('form');
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -283,7 +315,7 @@ function renderContact(id) {
       return;
     }
     store.sync();
-    location.hash = '#/contacts';
+    renderContact(id);
   });
 }
 
