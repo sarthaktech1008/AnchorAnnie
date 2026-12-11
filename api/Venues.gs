@@ -2,7 +2,7 @@
  * Venues: a list kept in the sheet (venue | map_link | notes), edited by hand.
  * The app reads it to suggest venues and their Maps links in the form.
  *
- * - The tab is optional: until setupProject() creates it, venues are [].
+ * - The tab is created automatically the first time the endpoint runs.
  * - Rows are matched by venue name, case and spacing ignored.
  * - A venue used in a saved event is added if it is new.
  * - A link is only ever written into a BLANK map_link cell, so a link
@@ -16,10 +16,14 @@ function venues_key(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-/** The Venues table, or null when the tab does not exist yet. */
+/** The Venues table; creates the tab (headers, formats) if it is missing. */
 function venues_read(ss) {
-  const sheet = ss.getSheetByName(SHEETS_TAB_VENUES);
-  if (!sheet || !sheet.getLastColumn()) return null;
+  let sheet = ss.getSheetByName(SHEETS_TAB_VENUES);
+  if (!sheet) sheet = ss.insertSheet(SHEETS_TAB_VENUES);
+  if (!sheet.getLastColumn()) {
+    setup_headers(sheet, SHEETS_SCHEMA[SHEETS_TAB_VENUES]);
+    setup_formats(sheet);
+  }
   return sheets_readTable(sheet, ['venue', 'map_link']);
 }
 
