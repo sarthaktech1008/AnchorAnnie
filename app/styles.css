@@ -298,6 +298,7 @@ button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
 .page-head .secondary { width: auto; min-height: 40px; padding: 0 14px; }
 .page-head a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .list-panel .show-more { margin-top: 10px; }
+.list-panel .show-more .hint { margin-left: 6px; }
 .venue-form .find-on-maps { display: inline-block; margin: -4px 0 14px; }
 .person .known { margin: 6px 0 0; color: var(--accent); }
 .find-venue { display: inline-block; margin-top: 8px; font-size: 0.9rem; }
@@ -313,3 +314,4 @@ button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
 body.in-form .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .event-detail .venue { font-weight: 600; }
 .home-form .field { margin: 0; }
+

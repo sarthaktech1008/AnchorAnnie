@@ -2,7 +2,12 @@
 import * as store from './store.js';
 import { renderEventForm, canPickContacts, pickPhoneContacts } from './form.js';
 import { renderMonth } from './calendar.js';
+
 import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl, isCoords } from './format.js';
+
+// The app's version: 1.0.0 is V1. Small fixes 1.0.1, small features 1.1.0.
+// Shown in the menu; bump it together with CACHE_VERSION in sw.js.
+const APP_VERSION = '1.0.0';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -783,7 +788,7 @@ let started = false;
 function start() {
   route();
   if (!store.getPasscode()) return;
-  roleEl.textContent = store.getRole() === 'owner' ? 'Signed in as owner' : 'Signed in';
+  roleEl.textContent = `${store.getRole() === 'owner' ? 'Signed in as owner' : 'Signed in'} · v${APP_VERSION}`;
   statusEl.hidden = false;
   if (!started) {
     started = true;

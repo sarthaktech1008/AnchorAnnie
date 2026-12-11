@@ -1,0 +1,46 @@
+/* Print layout for the AS Bookings manual (A4). */
+@page { size: A4; margin: 16mm 16mm 18mm; }
+:root { --gold: #b8901c; --ink: #1d1d1f; --muted: #6b6b70; --soft: #faf5e6; --red: #ff4d5a; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; color: var(--ink); font: 11.5pt/1.55 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+a { color: var(--gold); text-decoration: none; }
+b { font-weight: 700; }
+
+.cover { height: 255mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; break-after: page; }
+.cover .logo { width: 46mm; height: 46mm; border-radius: 10mm; box-shadow: 0 4mm 10mm rgba(0,0,0,0.25); }
+.cover h1 { font-size: 34pt; margin: 12mm 0 2mm; color: var(--ink); letter-spacing: 0.02em; }
+.cover .subtitle { font-size: 16pt; margin: 0; color: var(--gold); font-weight: 600; }
+.cover .version { margin: 8mm 0 0; font-size: 11pt; color: var(--muted); border: 1px solid #ddd; padding: 2mm 5mm; border-radius: 20mm; }
+.cover .note { position: absolute; bottom: 22mm; color: var(--muted); font-size: 10pt; }
+
+.toc-page { break-after: page; }
+.toc-page h2, .sec h2 { font-size: 19pt; margin: 0 0 6mm; color: var(--ink); display: flex; align-items: center; gap: 4mm; }
+.toc { list-style: none; padding: 0; margin: 0 0 8mm; font-size: 13pt; }
+.toc li { border-bottom: 1px solid #eee; }
+.toc a { display: block; padding: 3mm 1mm; color: var(--ink); }
+.toc span { color: var(--gold); font-weight: 700; display: inline-block; width: 9mm; }
+
+.sec { break-before: page; }
+.secnum { display: inline-flex; align-items: center; justify-content: center; width: 10mm; height: 10mm; border-radius: 50%; background: var(--gold); color: #fff; font-size: 13pt; flex: none; }
+.sec h4 { font-size: 13pt; margin: 6mm 0 2mm; color: var(--gold); clear: both; }
+.sec p { margin: 0 0 2.6mm; }
+.sec ol, .sec ul { margin: 0 0 3mm; padding-left: 6mm; }
+.sec li { margin: 1.2mm 0; }
+
+.sec.flow { break-before: auto; margin-top: 12mm; }
+.step { display: flex; gap: 8mm; align-items: flex-start; margin: 0 0 6mm; break-inside: avoid; }
+.step .txt { flex: 1; min-width: 0; }
+.step .txt h4:first-child { margin-top: 0; }
+.step:has(h4) { margin-top: 6mm; }
+.shot { flex: none; width: 58mm; margin: 0; }
+.shot img { display: block; width: 100%; border-radius: 5mm; border: 1.6mm solid #2a2a2e; box-shadow: 0 1.5mm 4mm rgba(0,0,0,0.25); }
+
+.num { display: inline-flex; align-items: center; justify-content: center; width: 5.4mm; height: 5.4mm; margin-right: 1mm; border-radius: 50%; background: var(--red); color: #fff; font-weight: 800; font-size: 8.5pt; vertical-align: 0.2mm; }
+.tip { padding: 2.5mm 3.5mm; border-left: 1.2mm solid var(--gold); background: var(--soft); border-radius: 2mm; overflow: hidden; }
+.hint { color: var(--muted); }
+
+.versions { width: 100%; border-collapse: collapse; margin: 2mm 0 5mm; }
+.versions th, .versions td { text-align: left; vertical-align: top; padding: 2.5mm 3mm; border-bottom: 1px solid #e5e5e5; }
+.versions th { color: var(--muted); font-weight: 600; font-size: 10pt; }
+.versions td:first-child { font-weight: 700; white-space: nowrap; }

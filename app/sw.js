@@ -2,10 +2,10 @@
 // signal. It caches the shell only. Data lives in localStorage and the sync
 // queue in store.js; requests to the Apps Script endpoint are never touched.
 //
-// BUMP CACHE_VERSION ON EVERY DEPLOY. Cache-first means the phone keeps serving
+// BUMP CACHE_VERSION ON EVERY DEPLOY (it follows the app version: v1.0.1, v1.1.0...). Cache-first means the phone keeps serving
 // the old files until this string changes. Forget, and a shipped fix never
 // reaches her phone.
-const CACHE_VERSION = 'v2026-12-13-5';
+const CACHE_VERSION = 'v1.0.0';
 const CACHE = `anchor-shell-${CACHE_VERSION}`;
 
 // Every file the app needs to start. A missing module here means the app

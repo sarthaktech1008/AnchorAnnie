@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<!--
+  AS Bookings user manual. This file IS the source: edit the text here,
+  then rebuild the PDF (see README.md in this folder). Screenshots live in
+  images/ and use made-up sample data only.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AS Bookings — User manual v1.0.0</title>
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<section class="cover">
+  <img class="logo" src="../../app/icons/icon-512.png" alt="">
+  <h1>AS Bookings</h1>
+  <p class="subtitle">How to use the app</p>
+  <p class="version">Version 1.0.0</p>
+  <p class="note">A simple guide for every day use. The bookings in the pictures are made up.</p>
+</section>
+<section class="toc-page">
+  <h2>What's inside</h2>
+  <ol class="toc"><li><a href="#help-start"><span>1.</span> Getting started</a></li>
+<li><a href="#help-home"><span>2.</span> The Home screen</a></li>
+<li><a href="#help-add"><span>3.</span> Adding an event</a></li>
+<li><a href="#help-event"><span>4.</span> Opening an event</a></li>
+<li><a href="#help-menu"><span>5.</span> The menu</a></li>
+<li><a href="#help-all"><span>6.</span> Finding an old event</a></li>
+<li><a href="#help-contacts"><span>7.</span> Contacts</a></li>
+<li><a href="#help-venues"><span>8.</span> Venues</a></li>
+<li><a href="#help-homeloc"><span>9.</span> Setting your home location</a></li>
+<li><a href="#help-offline"><span>10.</span> No internet? No problem</a></li>
+<li><a href="#help-sheet"><span>11.</span> Your Google Sheet</a></li>
+<li><a href="#help-help"><span>12.</span> If something looks wrong</a></li></ol>
+  <p class="tip">The red numbers in the pictures, like <span class="num">1</span>, match the numbers in the text next to them.</p>
+</section>
+
+<section class="sec" id="help-start">
+  <h2><span class="secnum">1</span>Getting started</h2>
+  
+    <p>AS Bookings is your booking diary. Every event you save goes into your Google Sheet by itself, so the sheet is always up to date.</p>
+    <h4>Put it on your home screen</h4>
+    <ol>
+      <li>Open the app link in <b>Chrome</b> on your phone.</li>
+      <li>Tap Chrome's <b>⋮</b> menu, then <b>Add to Home screen</b> (or <b>Install app</b>).</li>
+      <li>Now open it from the <b>AS Bookings</b> icon, like any other app.</li>
+    </ol>
+    <div class="step"><div class="txt"><h4>Enter your passcode (only once)</h4><p><span class="num">1</span> Type the passcode you were given and tap <b>Enter</b>. The phone remembers it, so you won't be asked again.</p>
+    <p class="tip">There are two passcodes. The <b>owner</b> passcode can do everything. The <b>staff</b> passcode can add and edit events, but cannot delete them or choose an event number.</p></div><figure class="shot"><img src="images/01-passcode.jpg" alt="The passcode screen"></figure></div>
+</section>
+
+<section class="sec" id="help-home">
+  <h2><span class="secnum">2</span>The Home screen</h2>
+  
+    <div class="step"><div class="txt"><p><span class="num">1</span> <b>The calendar.</b> Days with events have a mark. Swipe left or right (or use the arrows) to change the month. Tap a day to see what's on it.</p>
+    <p><span class="num">2</span> <b>Saving status.</b> This tells you whether everything has reached your Google Sheet:</p>
+    <ul>
+      <li><b>All saved</b>: everything is in the sheet.</li>
+      <li><b>Syncing…</b>: it is sending right now. Just wait a second.</li>
+      <li><b>Offline · 2 pending</b>: no internet. Your work is safe on the phone and will go to the sheet by itself when the internet is back.</li>
+      <li><b>Sync failed · retry</b>: tap it to try again.</li>
+    </ul>
+    <p><span class="num">3</span> <b>Menu</b> (☰): all the other pages. See <a href="#help-menu">The menu</a>.</p>
+    <p><span class="num">4</span> <b>+ Add</b>: add a new event.</p>
+    <p class="tip">Tap <b>Home</b> at the bottom at any time to jump back to the top of this screen.</p></div><figure class="shot"><img src="images/02-home.jpg" alt="The Home screen with the calendar"></figure></div>
+<div class="step"><div class="txt"><h4>What's on a day</h4><p><span class="num">1</span> The events on the day you tapped: time, event name, client and venue. Tap one to open it.</p>
+    <p><span class="num">2</span> <b>+ Add event on this day</b> starts a new event with that date already filled in.</p></div><figure class="shot"><img src="images/03-day.jpg" alt="Events on the selected day"></figure></div>
+<div class="step"><div class="txt"><h4>Upcoming and Past</h4><p><span class="num">1</span> <b>Upcoming</b>: what's coming, soonest first.</p>
+    <p><span class="num">2</span> <b>Past</b>: what's done, latest first. The number shows how many there are.</p>
+    <p><span class="num">3</span> The list scrolls inside its own box. Tap any event to open it.</p></div><figure class="shot"><img src="images/04-lists.jpg" alt="The Upcoming and Past lists"></figure></div>
+<div class="step"><div class="txt"><p><span class="num">1</span> Past shows the latest 10 events. Tap <b>Show 10 more</b> to see older ones.</p></div><figure class="shot"><img src="images/05-past.jpg" alt="Show 10 more button"></figure></div>
+</section>
+
+<section class="sec" id="help-add">
+  <h2><span class="secnum">3</span>Adding an event</h2>
+  
+    <p>Tap <b>+ Add</b>. Fill in what you know. Only the <b>date</b> is a must. Everything else can be added later.</p>
+    <div class="step"><div class="txt"><h4>1. The event</h4><p><span class="num">1</span> <b>Event name</b>, like <i>Haldi 1</i>, <i>Sangeet 1</i> or <i>Birthday party</i>. You can leave it blank.</p>
+    <p><span class="num">2</span> <b>Date</b>.</p>
+    <p><span class="num">3</span> <b>Start</b> and <b>End</b> time, if you know them.</p></div><figure class="shot"><img src="images/07-form-event.jpg" alt="Event name, date and time"></figure></div>
+<div class="step"><div class="txt"><h4>2. The venue</h4><p><span class="num">1</span> Start typing the venue. Venues you have used before show up. Tap one to pick it. Its Google Maps link is filled in for you.</p>
+    <p class="tip">A new venue? Tap <b>+ Add "…"</b> at the bottom of the list, or just keep typing. It is added to your venue list by itself.</p></div><figure class="shot"><img src="images/08-form-venue.jpg" alt="Venue suggestions while typing"></figure></div>
+<div class="step"><div class="txt"><p><span class="num">1</span> The venue name.</p>
+    <p><span class="num">2</span> <b>Google Maps link</b> (optional). To get one: open Google Maps, find the place, tap <b>Share</b>, then <b>Copy link</b>, and paste it here. With a link, "Route" takes you to the exact spot.</p>
+    <p><span class="num">3</span> <b>+ Add another event</b>: for a booking with more than one function (Haldi and Sangeet, for example). Each one gets its own name, date, time and venue.</p>
+    <p><span class="num">4</span> <b>Same time &amp; venue on more dates</b>: pick several dates at once when the same event repeats.</p></div><figure class="shot"><img src="images/09-form-link.jpg" alt="Venue, Maps link and more events"></figure></div>
+<div class="step"><div class="txt"><h4>3. Event by, and the event company</h4><p><span class="num">1</span> <b>Client name</b>: the person who booked. If they are already saved, they show up as you type.</p>
+    <p><span class="num">2</span> <b>Phone</b>: type the number. If that number is already saved, the app recognises the person.</p>
+    <p><span class="num">3</span> <b>From phone contacts</b>: pick the client straight from your phone's contacts. Name and number are filled in for you.</p>
+    <p><span class="num">4</span> <b>Event company</b>, if a company gave you the job. Companies you worked with before show up as you type. Picking one fills its phone number. Leave it blank for a direct booking.</p></div><figure class="shot"><img src="images/10-form-people.jpg" alt="Client and company"></figure></div>
+<div class="step"><div class="txt"><h4>4. Money, then Save</h4><p><span class="num">1</span> <b>Total amount</b>: the full fee, everything included.</p>
+    <p><span class="num">2</span> <b>Advance paid</b> (and <b>Travel charges</b> if any).</p>
+    <p><span class="num">3</span> The <b>balance due</b> is worked out for you.</p>
+    <p><span class="num">4</span> <b>Payment</b>: <i>Pending</i> until you are fully paid, then <i>Received</i>.</p>
+    <p><span class="num">5</span> Tap <b>Save event</b>. Changed your mind? Tap <b>Cancel</b>.</p>
+    <p class="tip">Below Notes, the owner can type a <b>custom event number</b> (like 2026/150). Leave it blank and the number is given automatically.</p></div><figure class="shot"><img src="images/11-form-money.jpg" alt="Money and the Save button"></figure></div>
+</section>
+
+<section class="sec" id="help-event">
+  <h2><span class="secnum">4</span>Opening an event</h2>
+  
+    <div class="step"><div class="txt"><p><span class="num">1</span> <b>Call</b> buttons for the client and the event company. One tap opens the dialer.</p>
+    <p><span class="num">2</span> <b>Route ↗</b>: opens Google Maps with directions from your home to this venue, with the distance and drive time.</p>
+    <p><span class="num">3</span> Tap the <b>venue</b> to open it in Google Maps.</p></div><figure class="shot"><img src="images/12-event.jpg" alt="An event page"></figure></div>
+<div class="step"><div class="txt"><p>Lower down you'll see the money, payment status and notes.</p>
+    <p><span class="num">1</span> <b>Edit event</b>: change anything, then tap <b>Save event</b>.</p></div><figure class="shot"><img src="images/13-event-bottom.jpg" alt="Money and the Edit button"></figure></div>
+<div class="step"><div class="txt"><p><span class="num">1</span> <b>Delete</b> (owner only) is at the top of the edit page. It asks before deleting, and removes the event from the sheet too.</p></div><figure class="shot"><img src="images/14-edit-delete.jpg" alt="The Delete button"></figure></div>
+</section>
+
+<section class="sec" id="help-menu">
+  <h2><span class="secnum">5</span>The menu</h2>
+  
+    <div class="step"><div class="txt"><p>Tap <b>☰</b> at the top right. From here you can open:</p>
+    <ul>
+      <li><b>Home</b>: the calendar.</li>
+      <li><b>All events</b>: every event, with search.</li>
+      <li><b>Contacts</b>: everyone you've saved.</li>
+      <li><b>Venues</b>: all your venues and their Maps links.</li>
+      <li><b>Home location</b>: where your routes start.</li>
+      <li><b>Sign out</b>, at the bottom. You'll need the passcode again after this.</li>
+    </ul></div><figure class="shot"><img src="images/06-menu.jpg" alt="The side menu"></figure></div>
+</section>
+
+<section class="sec" id="help-all">
+  <h2><span class="secnum">6</span>Finding an old event</h2>
+  
+    <div class="step"><div class="txt"><p>Open <b>Menu › All events</b>. <span class="num">1</span> Type anything you remember: the client, company, venue, event name or number. The list shrinks as you type. Upcoming and Past tabs work like on the Home screen, and here every past event is shown.</p></div><figure class="shot"><img src="images/15-all.jpg" alt="Searching all events"></figure></div>
+</section>
+
+<section class="sec" id="help-contacts">
+  <h2><span class="secnum">7</span>Contacts</h2>
+  
+    <div class="step"><div class="txt"><p>Clients and companies are saved here by themselves when you add events.</p>
+    <p><span class="num">1</span> <b>Import from phone</b>: choose one or more people from your phone's contacts to add them here. People already saved are skipped. They go to the Contacts tab in your Google Sheet too.</p>
+    <p><span class="num">2</span> <b>Call</b> straight from the list. Tap a name to see their details and their events, or to edit them.</p>
+    <p class="tip">Import from phone works in Chrome on Android phones. On other phones the button doesn't show.</p></div><figure class="shot"><img src="images/16-contacts.jpg" alt="The contacts list"></figure></div>
+</section>
+
+<section class="sec" id="help-venues">
+  <h2><span class="secnum">8</span>Venues</h2>
+  
+    <div class="step"><div class="txt"><p>All your venues, A to Z. The same list is in the <b>Venues</b> tab of your Google Sheet.</p>
+    <p><span class="num">1</span> <b>+ New venue</b>: add a venue.</p>
+    <p><span class="num">2</span> <b>Map</b>: open the venue in Google Maps. Venues showing "No Maps link yet" still need one.</p></div><figure class="shot"><img src="images/17-venues.jpg" alt="The venues list"></figure></div>
+<div class="step"><div class="txt"><p><span class="num">1</span> <b>Open in Maps</b>. <span class="num">2</span> <b>Route ↗</b> from your home. Below, you'll see every event held there.</p>
+    <p><span class="num">3</span> <b>Edit venue</b> to fix the name, the link or the notes.</p></div><figure class="shot"><img src="images/18-venue.jpg" alt="A venue page"></figure></div>
+<div class="step"><div class="txt"><p><span class="num">1</span> Paste the venue's Google Maps link here.</p>
+    <p><span class="num">2</span> Don't have the link? Tap <b>Find this venue on Google Maps</b>, check it's the right place, then <b>Share › Copy link</b> and paste it in <span class="num">1</span>.</p></div><figure class="shot"><img src="images/19-venue-edit.jpg" alt="Editing a venue"></figure></div>
+</section>
+
+<section class="sec" id="help-homeloc">
+  <h2><span class="secnum">9</span>Setting your home location</h2>
+  
+    <div class="step"><div class="txt"><p>Routes start from your home. Set it once:</p>
+    <ol>
+      <li>In Google Maps, find your home (or drop a pin on it).</li>
+      <li>Tap <b>Share</b>, then <b>Copy link</b>.</li>
+      <li>Open <b>Menu › Home location</b> and paste it in <span class="num">1</span>. Tap <b>Save home</b>.</li>
+    </ol>
+    <p>You can change it any time the same way.</p></div><figure class="shot"><img src="images/20-home.jpg" alt="Home location page"></figure></div>
+</section>
+
+<section class="sec" id="help-offline">
+  <h2><span class="secnum">10</span>No internet? No problem</h2>
+  
+    <p>The app works without internet. You can open it, look at events, and add or change them.</p>
+    <p>Everything is kept safe on your phone and sent to the Google Sheet by itself as soon as the internet is back. The top of the screen says <b>Offline · 2 pending</b> until then.</p>
+    <p class="tip">Please don't sign out while something is pending. Wait until it says <b>All saved</b>.</p>
+</section>
+
+<section class="sec flow" id="help-sheet">
+  <h2><span class="secnum">11</span>Your Google Sheet</h2>
+  
+    <p>Everything in the app is also in your Google Sheet, in three tabs:</p>
+    <ul>
+      <li><b>Events</b>: one row per event. A booking with a Haldi and a Sangeet has two rows with the same event number. The money is on the first row only.</li>
+      <li><b>Contacts</b>: your clients and companies.</li>
+      <li><b>Venues</b>: your venues and their Maps links.</li>
+    </ul>
+    <p>You can type into the sheet too, and the app picks the changes up the next time it syncs.</p>
+    <p class="tip">Please don't rename or delete the <b>column titles</b> in the first row. The app uses them to find things.</p>
+</section>
+
+<section class="sec flow" id="help-help">
+  <h2><span class="secnum">12</span>If something looks wrong</h2>
+  
+    <ul>
+      <li><b>"Sync failed"</b>: tap it to try again. Check that you have internet.</li>
+      <li><b>Don't see a new change?</b> Close the app fully and open it again. The app updates itself.</li>
+      <li><b>An event says "Not synced" in red</b>: it could not be saved to the sheet. Open it, fix what the note says, and save again.</li>
+      <li><b>Route goes to the wrong place</b>: add the venue's Google Maps link (see <a href="#help-venues">Venues</a>).</li>
+    </ul>
+</section>
+<section class="sec flow" id="help-versions">
+  <h2><span class="secnum">✓</span>Versions</h2>
+  <table class="versions">
+    <tr><th>Version</th><th>What changed</th></tr>
+    <tr><td>1.0.0</td><td>First full version: calendar, events with several functions, clients and companies, money, contacts (with import from phone), venues with Google Maps links, routes from home, works without internet, everything saved to the Google Sheet.</td></tr>
+  </table>
+  <p class="hint">Small fixes will be 1.0.1, 1.0.2… New small features will be 1.1, 1.2…</p>
+</section>
+</body>
+</html>
