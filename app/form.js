@@ -144,8 +144,11 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
         <label class="field">Start <span class="hint">optional</span><input type="time" name="start_time" value="${esc(d.start_time || '')}"></label>
         <label class="field">End <span class="hint">optional</span><input type="time" name="end_time" value="${esc(d.end_time || '')}"></label>
       </div>
-      <label class="field">Venue
-        <input name="day_location" value="${esc(d.location || '')}" autocomplete="off" placeholder="e.g. Mayfair Lagoon, Bhubaneswar"></label>
+      <div class="venue-box">
+        <label class="field">Venue
+          <input name="day_location" value="${esc(d.location || '')}" autocomplete="off" placeholder="Search or type a venue"></label>
+        <ul class="suggestions" hidden></ul>
+      </div>
       <label class="field">Google Maps link <span class="hint">optional; the exact spot, used for routes</span>
         <input name="day_map_link" type="url" inputmode="url" value="${esc(d.map_link || '')}" autocomplete="off" placeholder="https://maps.app.goo.gl/…"></label>
       <a class="link find-venue" target="_blank" rel="noopener">Find this venue on Google Maps to copy its link ›</a>`;
@@ -158,7 +161,9 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
       find.href = q ? mapsSearchUrl(q) : '#';
     };
     venue.addEventListener('input', updateFind);
+    venue.addEventListener('venue-picked', updateFind);
     updateFind();
+    wireVenue(row.querySelector('.venue-box'));
     row.querySelector('.remove-day').addEventListener('click', () => {
       row.remove();
       relabelDays();
@@ -262,6 +267,18 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
   form.querySelector('.add-day').addEventListener('click', () => {
     const dates = cards().map(cardDate).filter(Boolean);
     addDayRow({ date: dates.length ? dates[dates.length - 1] : '' }).querySelector('[name=day_name]').focus();
+  });
+
+  // ----- Enter moves on, never saves -----
+  // On a phone keyboard "Enter"/"Go" in a one-line field would submit the form
+  // (= Save). Move to the next field instead; only the Save button saves.
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const fields = [...form.querySelectorAll('input, select, textarea')].filter((el) => !el.disabled && el.offsetParent !== null);
+    const next = fields[fields.indexOf(e.target) + 1];
+    if (next) next.focus();
+    else e.target.blur();
   });
 
   // ----- Event by (client) and Event company -----
@@ -389,8 +406,13 @@ function linkContact({ name, phone, company }, newContacts) {
   return match ? match.contact_id : '';
 }
 
-/** A tappable suggestions list under an input; pointerdown beats the blur. */
-function suggestionList(list, input, onPick) {
+/**
+ * A tappable suggestions list under an input; pointerdown beats the blur.
+ * show(items, render, addText): when addText is given, the list ends with
+ * '+ Add "addText"', so a new name is always a deliberate choice and is never
+ * swapped for a similar saved one.
+ */
+function suggestionList(list, input, onPick, onAdd = () => {}) {
   let items = [];
   const hide = () => { list.hidden = true; };
   input.addEventListener('blur', () => setTimeout(hide, 150));
@@ -398,15 +420,23 @@ function suggestionList(list, input, onPick) {
     const btn = e.target.closest('button');
     if (!btn) return;
     e.preventDefault();
-    onPick(items[Number(btn.dataset.i)]);
+    if (btn.classList.contains('add-new')) onAdd(input.value.trim());
+    else onPick(items[Number(btn.dataset.i)]);
     hide();
   });
-  return (next, render) => {
+  return (next, render, addText = '') => {
     items = next;
-    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}">${render(it)}</button></li>`).join('');
-    list.hidden = !items.length;
+    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}">${render(it)}</button></li>`).join('')
+      + (addText ? `<li><button type="button" class="add-new">+ Add “${esc(addText)}”</button></li>` : '');
+    list.hidden = !items.length && !addText;
   };
 }
+
+/** Typed text that is not exactly one of the names: offer to add it as new. */
+const addOption = (typed, names) => {
+  const t = typed.trim();
+  return t && !names.some((n) => n.toLowerCase() === t.toLowerCase()) ? t : '';
+};
 
 /** Client: type the name and number. Search is offered, never required. */
 function wireClient(box) {
@@ -431,7 +461,9 @@ function wireClient(box) {
     const matches = store.listContacts()
       .filter((c) => [c.name, c.phone].some((v) => String(v || '').toLowerCase().includes(q)))
       .slice(0, 5);
-    show(matches, (c) => `${esc(c.name)} <span class="hint">${esc([c.phone, c.company].filter(Boolean).join(' · '))}</span>`);
+    if (!matches.length) return show([], () => ''); // nothing similar: just keep typing
+    show(matches, (c) => `${esc(c.name)} <span class="hint">${esc([c.phone, c.company].filter(Boolean).join(' · '))}</span>`,
+      addOption(nameIn.value, matches.map((c) => c.name)));
   };
   nameIn.addEventListener('input', search);
   nameIn.addEventListener('focus', search);
@@ -445,52 +477,86 @@ function wireClient(box) {
   noteKnown();
 }
 
-/** Company: fills itself in from earlier events, with the options shown below. */
+/**
+ * Company: earlier companies are offered below as you type; tapping one fills
+ * its phone. Typing a company's exact name fills its phone too. Anything else
+ * stays exactly as typed ('+ Add "ABD Evenings"' even when "ABD events" exists).
+ */
 function wireCompany(box) {
   const nameIn = box.querySelector('[name=organizer]');
   const phoneIn = box.querySelector('[name=organizer_phone]');
   const known = box.querySelector('.known');
   const companies = store.listCompanies();
-  let lastAuto = '';
+  let lastAuto = ''; // a phone we filled in, which picking another company may replace
 
   const fill = (co) => {
     nameIn.value = co.name;
-    if (co.phone && (!phoneIn.value.trim() || phoneIn.value === lastAuto)) {
-      phoneIn.value = co.phone;
-      lastAuto = co.phone;
+    if (!phoneIn.value.trim() || phoneIn.value === lastAuto) {
+      phoneIn.value = co.phone || '';
+      lastAuto = phoneIn.value;
     }
     known.hidden = false;
     known.textContent = `Used before${co.phone ? `: ${co.phone}` : ''}`;
   };
-  const show = suggestionList(box.querySelector('.suggestions'), nameIn, fill);
+  const clearAuto = () => {
+    if (lastAuto && phoneIn.value === lastAuto) phoneIn.value = '';
+    lastAuto = '';
+    known.hidden = true;
+  };
+  const show = suggestionList(box.querySelector('.suggestions'), nameIn, fill, () => {
+    clearAuto();
+    known.hidden = false;
+    known.textContent = 'New company';
+  });
 
   const search = () => {
     const q = nameIn.value.trim().toLowerCase();
     const matches = q
       ? companies.filter((co) => co.name.toLowerCase().includes(q)).slice(0, 5)
       : companies.slice(0, 5);
-    show(matches, (co) => `${esc(co.name)}${co.phone ? ` <span class="hint">${esc(co.phone)}</span>` : ''}`);
-    // An exact match fills the phone straight away; the list stays to change it.
+    show(matches, (co) => `${esc(co.name)}${co.phone ? ` <span class="hint">${esc(co.phone)}</span>` : ''}`,
+      addOption(nameIn.value, companies.map((co) => co.name)));
     const exact = companies.find((co) => co.name.toLowerCase() === q);
     if (exact) fill(exact);
-    else known.hidden = true;
+    else clearAuto();
   };
   nameIn.addEventListener('input', search);
   nameIn.addEventListener('focus', search);
   phoneIn.addEventListener('input', () => { lastAuto = ''; });
+}
 
-  // Leaving the field with the start of exactly one known company completes it
-  // ("parul" -> "Parul Events" with its phone). Done on blur, not while typing:
-  // changing the text mid-word fights Android keyboards.
-  let completedFrom = '';
-  nameIn.addEventListener('blur', () => {
-    const q = nameIn.value.trim().toLowerCase();
-    if (q.length < 3 || q === completedFrom) return;
-    if (companies.some((co) => co.name.toLowerCase() === q)) return;
-    const starts = companies.filter((co) => co.name.toLowerCase().startsWith(q));
-    if (starts.length === 1) {
-      completedFrom = q; // typing this again later means she really wants it as typed
-      fill(starts[0]);
+/** Venue: places used before are offered as you type; picking one fills its map link. */
+function wireVenue(box) {
+  const venueIn = box.querySelector('[name=day_location]');
+  const linkIn = box.closest('.day').querySelector('[name=day_map_link]');
+  let lastAuto = ''; // a link we filled in from a picked venue
+  let picked = '';
+  const dropAuto = () => {
+    if (lastAuto && linkIn.value === lastAuto) linkIn.value = '';
+    lastAuto = '';
+  };
+  const fill = (v) => {
+    venueIn.value = v.name;
+    picked = v.name;
+    if (!linkIn.value.trim() || linkIn.value === lastAuto) {
+      linkIn.value = v.link || '';
+      lastAuto = linkIn.value;
     }
-  });
+    venueIn.dispatchEvent(new Event('venue-picked', { bubbles: true }));
+  };
+  const show = suggestionList(box.querySelector('.suggestions'), venueIn, fill, dropAuto);
+  const search = () => {
+    // Typing a different venue takes away the link that came with the picked one.
+    if (venueIn.value.trim() !== picked) dropAuto();
+    const q = venueIn.value.trim().toLowerCase();
+    if (!q) return show([], () => '');
+    const venues = store.listVenues();
+    const matches = venues.filter((v) => v.name.toLowerCase().includes(q)).slice(0, 5);
+    if (!matches.length) return show([], () => '');
+    show(matches, (v) => `${esc(v.name)}${v.link ? ' <span class="hint">· on Maps</span>' : ''}`,
+      addOption(venueIn.value, venues.map((v) => v.name)));
+  };
+  venueIn.addEventListener('input', search);
+  venueIn.addEventListener('focus', search);
+  linkIn.addEventListener('input', () => { lastAuto = ''; });
 }

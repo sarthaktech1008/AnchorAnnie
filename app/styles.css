@@ -239,7 +239,7 @@ button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
 .form-section:first-of-type { border-top: 0; padding-top: 0; }
 .form-section > h3 { margin: 0 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .form-section > h3 .hint { text-transform: none; letter-spacing: 0; font-size: 0.8rem; }
-.person { position: relative; }
+.person, .venue-box { position: relative; }
 .person .known { margin: 6px 0 0; color: var(--accent); }
 .find-venue { display: inline-block; margin-top: 8px; font-size: 0.9rem; }
 .find-venue[hidden] { display: none; }

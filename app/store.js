@@ -215,6 +215,21 @@ export function findContactByPhone(phone) {
   return listContacts().find((c) => phoneKey(c.phone) === k) || null;
 }
 
+/** Venues used before, newest first: [{ name, link }]; a version with a map link wins. */
+export function listVenues() {
+  const seen = new Map();
+  const days = Object.values(state.days).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  for (const d of days) {
+    const name = String(d.location || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const prev = seen.get(key);
+    if (!prev) seen.set(key, { name, link: d.map_link || '' });
+    else if (!prev.link && d.map_link) prev.link = d.map_link;
+  }
+  return [...seen.values()];
+}
+
 /** Event companies used before, newest first: [{ name, phone }]. */
 export function listCompanies() {
   const seen = new Map();
