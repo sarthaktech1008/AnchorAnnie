@@ -57,7 +57,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
       </section>
 
       <section class="form-section">
-        <h3>Event by</h3>
+        <h3>Event by <button type="button" class="link from-phone" data-for="client" hidden>From phone contacts</button></h3>
         <div class="person" data-person="client">
           <label class="field">Client name
             <input name="client_name" value="${esc(ev.client_name)}" autocomplete="off" placeholder="Search or type a name">
@@ -71,7 +71,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
       </section>
 
       <section class="form-section">
-        <h3>Event company <span class="hint">if a company brought you the job</span></h3>
+        <h3>Event company <span class="hint">if a company brought you the job</span> <button type="button" class="link from-phone" data-for="company" hidden>From phone contacts</button></h3>
         <div class="person" data-person="company">
           <label class="field">Company name
             <input name="organizer" value="${esc(ev.organizer)}" autocomplete="off" placeholder="Blank for a direct booking">
@@ -284,6 +284,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
   // ----- Event by (client) and Event company -----
   wireClient(form.querySelector('[data-person=client]'));
   wireCompany(form.querySelector('[data-person=company]'));
+  wireFromPhone(form);
 
   // ----- money -----
   const updateBalance = () => {
@@ -475,6 +476,42 @@ function wireClient(box) {
     noteKnown();
   });
   noteKnown();
+}
+
+// ----- phone contacts (Contact Picker: Android Chrome; hidden where unsupported) -----
+
+export const canPickContacts = () =>
+  typeof navigator !== 'undefined' && navigator.contacts && typeof navigator.contacts.select === 'function';
+
+/** Opens the phone's contact picker: [{ name, phone }], [] if cancelled. */
+export async function pickPhoneContacts(multiple = false) {
+  if (!canPickContacts()) return [];
+  try {
+    const picked = await navigator.contacts.select(['name', 'tel'], { multiple });
+    return (picked || []).map((c) => ({
+      name: String((c.name || [])[0] || '').trim(),
+      phone: String((c.tel || [])[0] || '').replace(/[^\d+ ]/g, '').replace(/\s+/g, ' ').trim(),
+    })).filter((c) => c.name || c.phone);
+  } catch (err) {
+    return []; // cancelled, or the picker is already open
+  }
+}
+
+/** "From phone contacts": fills the client's name and phone, or the company's phone. */
+function wireFromPhone(form) {
+  if (!canPickContacts()) return;
+  form.querySelectorAll('.from-phone').forEach((btn) => {
+    btn.hidden = false;
+    btn.addEventListener('click', async () => {
+      const [c] = await pickPhoneContacts(false);
+      if (!c) return;
+      const box = form.querySelector(`[data-person=${btn.dataset.for}]`);
+      const [nameIn, phoneIn] = box.querySelectorAll('input');
+      if (c.name && (btn.dataset.for === 'client' || !nameIn.value.trim())) nameIn.value = c.name;
+      if (c.phone) phoneIn.value = c.phone;
+      phoneIn.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
 }
 
 /**

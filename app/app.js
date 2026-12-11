@@ -1,6 +1,6 @@
 // Controller: session gate, hash router, list views, header sync status.
 import * as store from './store.js';
-import { renderEventForm } from './form.js';
+import { renderEventForm, canPickContacts, pickPhoneContacts } from './form.js';
 import { renderMonth } from './calendar.js';
 import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl, isCoords } from './format.js';
 
@@ -382,12 +382,35 @@ function renderSettings(saved = false) {
 
 // ---------- contacts ----------
 
+let importNote = ''; // survives the re-render that the sync after an import causes
+
 function renderContacts() {
   main.innerHTML = `
-    <h2>Contacts</h2>
+    <div class="page-head">
+      <h2>Contacts</h2>
+      ${canPickContacts() ? '<button type="button" class="secondary import-contacts">Import from phone</button>' : ''}
+    </div>
+    <p class="hint import-result" role="status" ${importNote ? '' : 'hidden'}>${esc(importNote)}</p>
     <input class="search" type="search" placeholder="Search name, company or phone" autocomplete="off">
     <ul class="contacts"></ul>`;
   const input = main.querySelector('.search');
+  const importBtn = main.querySelector('.import-contacts');
+  if (importBtn) importBtn.addEventListener('click', async () => {
+    const picked = await pickPhoneContacts(true);
+    if (!picked.length) return;
+    let added = 0; let known = 0;
+    for (const c of picked) {
+      if (!c.name || (c.phone && store.findContactByPhone(c.phone))) { known += 1; continue; }
+      const res = store.saveContact({ contact_id: store.newShortId(), name: c.name, phone: c.phone, email: '', company: '', notes: '' });
+      if (res.ok) added += 1;
+    }
+    importNote = `Added ${added} contact${added === 1 ? '' : 's'}${known ? ` · ${known} already saved or without a name` : ''}.`;
+    const out = main.querySelector('.import-result');
+    out.hidden = false;
+    out.textContent = importNote;
+    draw();
+    if (added) store.sync();
+  });
   const list = main.querySelector('.contacts');
   const draw = () => {
     const q = input.value.trim().toLowerCase();
@@ -402,7 +425,7 @@ function renderContacts() {
             </a>
             ${c.phone ? `<a class="button call-sm" href="${esc(telHref(c.phone))}" aria-label="Call ${esc(c.name)}">Call</a>` : ''}
           </li>`).join('')
-      : `<p class="empty">${q ? 'No match.' : 'No contacts yet. They are added from the event form.'}</p>`;
+      : `<p class="empty">${q ? 'No match.' : 'No contacts yet. They are added from the event form' + (canPickContacts() ? ' or Import from phone.' : '.')}</p>`;
   };
   input.addEventListener('input', draw);
   draw();
@@ -498,6 +521,7 @@ function route() {
     a.classList.toggle('active', a.dataset.view === tab);
   });
   closeDrawer();
+  if (v !== 'contacts') importNote = '';
   window.scrollTo(0, 0);
 
   // After a save, show the event; after a delete, the calendar.
