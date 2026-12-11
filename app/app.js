@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { renderEventForm } from './form.js';
 import { renderMonth } from './calendar.js';
-import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl } from './format.js';
+import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl } from './format.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -208,9 +208,12 @@ function renderEventDetail(id) {
         return `<li>
           <strong>${esc(d.day_name || e.event_name || 'Event')}</strong>
           <span>${esc(dateRange(d.date, d.date))} · ${d.start_time ? esc(time12(d.start_time) + (d.end_time ? ` – ${time12(d.end_time)}` : '')) : 'All day'}</span>
-          ${venue ? `<a href="${esc(mapsSearchUrl(venue))}" target="_blank" rel="noopener">${esc(venue)}</a>` : ''}
+          ${venue ? `<a href="${esc(mapsSearchUrl(venue))}" target="_blank" rel="noopener">${esc(venue)}</a>
+          ${fromHomeButton(venue)}` : ''}
         </li>`;
       }).join('')}</ul>
+      ${!parts.length && e.location ? fromHomeButton(e.location) : ''}
+      ${parts.some((d) => d.location || e.location) || e.location ? homeLine() : ''}
 
       <h3>Booking</h3>
       ${row('Event by', esc(e.organizer) || '<span class="hint">Direct booking</span>')}
@@ -232,6 +235,54 @@ function renderEventDetail(id) {
 
       <a class="button edit" href="#/edit/${encodeURIComponent(e.event_id)}">Edit event</a>
     </article>`;
+  wireHome(() => renderEventDetail(id));
+}
+
+// ---------- home -> venue directions ----------
+
+function fromHomeButton(venue) {
+  const home = store.getHome();
+  return home
+    ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(home, venue))}" target="_blank" rel="noopener">Route from home</a>`
+    : `<button type="button" class="secondary route set-home">Route from home</button>`;
+}
+
+function homeLine() {
+  const home = store.getHome();
+  return `<div class="home-line">
+      ${home
+        ? `<span class="hint">Home: ${esc(home)}</span> <button type="button" class="link set-home">Change</button>`
+        : '<span class="hint">Set your home address once to get routes and distance.</span> <button type="button" class="link set-home">Set home</button>'}
+    </div>
+    <form class="home-form" hidden>
+      <label>Home address
+        <input name="home" type="text" autocomplete="street-address" placeholder="e.g. Plot 12, Saheed Nagar, Bhubaneswar" value="${esc(home)}">
+      </label>
+      <p class="hint">Saved on this phone only. Leave empty and save to remove it.</p>
+      <div class="row">
+        <button type="submit">Save home</button>
+        <button type="button" class="secondary cancel-home">Cancel</button>
+      </div>
+    </form>`;
+}
+
+function wireHome(redraw) {
+  const form = main.querySelector('.home-form');
+  if (!form) return;
+  main.querySelectorAll('.set-home').forEach((b) => b.addEventListener('click', () => {
+    form.hidden = false;
+    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    form.elements.home.focus();
+  }));
+  form.querySelector('.cancel-home').addEventListener('click', () => { form.hidden = true; });
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!store.setHome(form.elements.home.value)) {
+      alert('Could not save the home address on this phone.');
+      return;
+    }
+    redraw();
+  });
 }
 
 // ---------- contacts ----------

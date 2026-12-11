@@ -194,6 +194,11 @@ ul.events, ul.contacts { list-style: none; margin: 0; padding: 0; display: grid;
 .button.call .hint { color: var(--on-accent); opacity: 0.8; }
 .parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .parts li { display: grid; gap: 2px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.parts .route { margin-top: 6px; min-height: 40px; }
+.home-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 8px 0 0; }
+.home-form { display: grid; gap: 8px; margin: 10px 0 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.home-form .hint { margin: 0; }
+.home-form .row { display: flex; gap: 8px; }
 .kv { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .kv span:first-child { color: var(--muted); }
 .kv span:last-child { text-align: right; }

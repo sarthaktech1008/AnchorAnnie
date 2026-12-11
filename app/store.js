@@ -18,6 +18,7 @@ export const API_URL = 'https://script.google.com/macros/s/AKfycbyRkoSKt1Px6Ka7X
 const PASSCODE_KEY = 'anchor.passcode';
 const ROLE_KEY = 'anchor.role';
 const STORE_KEY = 'anchor.store.v1';
+const HOME_KEY = 'anchor.home';
 
 // ---------- session ----------
 
@@ -48,6 +49,21 @@ export function setSession(passcode, role) {
 }
 
 /** Signs this device out. Unsynced changes are kept: the next passcode pushes them. */
+// Home address for "From home" directions. Kept on this phone only (not in the
+// sheet) and kept on sign-out: it belongs to whoever holds the phone.
+export const getHome = () => readKey(HOME_KEY);
+export function setHome(address) {
+  const v = String(address || '').trim();
+  try {
+    if (v) localStorage.setItem(HOME_KEY, v);
+    else localStorage.removeItem(HOME_KEY);
+    return true;
+  } catch (err) {
+    console.error('Could not save home address', err);
+    return false;
+  }
+}
+
 export function clearSession() {
   try {
     localStorage.removeItem(PASSCODE_KEY);
