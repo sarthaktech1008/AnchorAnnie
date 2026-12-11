@@ -400,6 +400,7 @@ function renderStatus(s) {
   let text;
   let kind;
   if (s.phase === 'syncing') { text = s.pending ? `Syncing ${s.pending}…` : 'Syncing…'; kind = 'busy'; }
+  else if (s.phase === 'offline') { text = s.pending ? `Offline · ${s.pending} pending` : 'Offline'; kind = 'pending'; }
   else if (s.phase === 'error') { text = 'Sync failed · retry'; kind = 'error'; }
   else if (s.pending) { text = `${s.pending} pending`; kind = 'pending'; }
   else { text = 'All saved'; kind = 'ok'; }
@@ -442,7 +443,35 @@ function start() {
     });
   }
   renderStatus(store.getStatus());
+  store.startAutoSync(); // triggers: back online, back to foreground, retry backoff
   store.sync(); // trigger: app open
+}
+
+// ---------- offline shell + install ----------
+
+// The service worker caches the app so it opens with no signal. When a new
+// version is deployed it takes over on the next open; reload then, but never
+// while a form is open (that would throw away what is being typed).
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadPending = false;
+  const reloadIfSafe = () => {
+    const view = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
+    if (view === 'add' || view === 'edit' || document.querySelector('main form')) {
+      reloadPending = true;
+      return;
+    }
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) reloadIfSafe(); // first install: nothing to refresh
+  });
+  window.addEventListener('hashchange', () => {
+    if (reloadPending) reloadIfSafe();
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => console.error('Service worker failed', err));
+  });
 }
 
 start();

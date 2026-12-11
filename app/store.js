@@ -265,7 +265,16 @@ export function sync() {
   return inFlight;
 }
 
+// Errors that retrying cannot fix: wait for a person instead.
+const FATAL = new Set(['bad_passcode', 'forbidden', 'bad_request']);
+
 async function runSync() {
+  // No signal: don't even try. Saved work stays pending and goes on 'online'.
+  if (navigator.onLine === false) {
+    emit({ phase: 'offline', message: 'No connection. Everything is saved on this phone.' });
+    scheduleRetry();
+    return;
+  }
   emit({ phase: 'syncing', message: '' });
 
   const events = Object.values(state.events).filter((e) => e._dirty);
@@ -289,17 +298,75 @@ async function runSync() {
       });
     }
   } catch (err) {
-    emit({ phase: 'error', message: navigator.onLine === false ? 'You are offline.' : err.message });
+    // Network trouble (bad signal mid-request). Keep everything and try again later.
+    emit(navigator.onLine === false
+      ? { phase: 'offline', message: 'No connection. Everything is saved on this phone.' }
+      : { phase: 'error', message: `Could not reach the sheet (${err.message}).${pendingCount() ? ' Your changes are saved on this phone and will retry.' : ''}` });
+    scheduleRetry();
     return;
   }
 
   if (!res.ok) {
     emit({ phase: 'error', message: res.message || 'The server refused the sync.' });
+    if (!FATAL.has(res.error)) scheduleRetry();
     return;
   }
 
+  resetRetry();
   const notices = applyServer(res, sentRevs, deleted);
   emit({ phase: 'idle', message: '', notices: [...status.notices, ...notices] });
+}
+
+// ---------- automatic sync: open, online, back to foreground, backoff ----------
+
+const RETRY_STEPS = [5, 15, 30, 60, 120, 300]; // seconds, then stays at 5 minutes
+let retryTimer = null;
+let retryIndex = 0;
+
+function scheduleRetry() {
+  if (retryTimer || !pendingCount()) return;
+  const delay = RETRY_STEPS[Math.min(retryIndex, RETRY_STEPS.length - 1)] * 1000;
+  retryIndex += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    sync();
+  }, delay);
+}
+
+function resetRetry() {
+  retryIndex = 0;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
+
+let autoStarted = false;
+
+/** Call once after sign-in. Wires the sync triggers and asks for persistent storage. */
+export function startAutoSync() {
+  if (autoStarted) return;
+  autoStarted = true;
+
+  window.addEventListener('online', () => {
+    resetRetry();
+    sync();
+  });
+  window.addEventListener('offline', () => emit({ phase: 'offline', message: 'No connection. Everything is saved on this phone.' }));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sync();
+  });
+
+  // Android can evict localStorage under storage pressure; here that is real
+  // data loss, so ask once for persistent storage and log the answer.
+  try {
+    if (navigator.storage && navigator.storage.persist && !localStorage.getItem('anchor.persistAsked')) {
+      localStorage.setItem('anchor.persistAsked', '1');
+      navigator.storage.persist().then((granted) => console.log('Persistent storage granted:', granted));
+    }
+  } catch (err) {
+    console.error('Could not request persistent storage', err);
+  }
 }
 
 /**
