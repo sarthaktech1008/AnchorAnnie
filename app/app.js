@@ -50,18 +50,17 @@ function renderPasscode() {
 
 // ---------- events list ----------
 
-/** "Haldi + Sangeet", or "3 days" for unnamed parts on different dates. */
+/** "3 days" when a booking runs over several dates (its title already names the parts). */
 function partsLabel(e) {
-  const parts = store.daysFor(e.event_id);
-  if (parts.length < 2) return '';
-  const names = parts.map((d) => d.day_name).filter(Boolean);
-  if (names.length === parts.length) return names.join(' + ');
-  const dates = new Set(parts.map((d) => d.date)).size;
-  return dates > 1 ? `${dates} days` : `${parts.length} parts`;
+  const dates = new Set(store.daysFor(e.event_id).map((d) => d.date)).size;
+  return dates > 1 ? `${dates} days` : '';
 }
 
 function eventRow(e) {
-  const who = e.organizer || e.client_name;
+  // Title line: "Haldi 1 + Sangeet 1 · Shaswat Mishra"; the company goes underneath.
+  const title = store.titleFor(e);
+  const client = e.client_name && e.client_name !== title ? e.client_name : '';
+  const who = e.organizer || '';
   const parts = partsLabel(e);
   const firstPart = store.daysFor(e.event_id)[0];
   const where = (firstPart && firstPart.location) || e.location || '';
@@ -69,7 +68,7 @@ function eventRow(e) {
     <li>
       <a class="event-row ${e._error ? 'has-error' : ''}" href="#/event/${encodeURIComponent(e.event_id)}">
         <span class="when">${esc(dateRange(e.first_date, e.last_date))}${parts ? ` · ${esc(parts)}` : ''}</span>
-        <span class="name">${esc(e.event_name || 'Untitled event')}</span>
+        <span class="name">${esc(title)}${client ? ` · ${esc(client)}` : ''}</span>
         ${who ? `<span class="who">${esc(who)}</span>` : ''}
         ${where ? `<span class="where">${esc(where)}</span>` : ''}
         <span class="meta">
@@ -90,8 +89,9 @@ function partsByDate() {
   for (const e of store.listEvents()) {
     for (const d of store.daysFor(e.event_id)) {
       (out[d.date] = out[d.date] || []).push({
-        label: d.day_name || e.event_name || 'Untitled',
-        eventName: e.event_name,
+        label: d.day_name || store.titleFor(e),
+        eventName: store.titleFor(e),
+        client: e.client_name || '',
         partName: d.day_name,
         eventId: e.event_id,
         time: d.start_time,
@@ -105,7 +105,7 @@ function partsByDate() {
   for (const e of store.listEvents()) {
     if (!e.first_date || store.daysFor(e.event_id).length) continue;
     (out[e.first_date] = out[e.first_date] || []).push({
-      label: e.event_name || 'Untitled', eventName: e.event_name, partName: '', eventId: e.event_id,
+      label: store.titleFor(e), eventName: store.titleFor(e), client: e.client_name || '', partName: '', eventId: e.event_id,
       time: '', endTime: '', venue: e.location, unsynced: isTmpId(e.event_id),
     });
   }
@@ -132,7 +132,7 @@ function renderEvents() {
       ${dayParts.length ? `<ul class="agenda">${dayParts.map((p) => `
         <li><a href="#/event/${encodeURIComponent(p.eventId)}">
           <span class="time">${p.time ? esc(time12(p.time)) : 'All day'}</span>
-          <span class="what"><strong>${esc(p.eventName || 'Untitled event')}</strong>${p.partName ? ` · ${esc(p.partName)}` : ''}
+          <span class="what"><span class="line"><strong>${esc(p.partName || p.eventName)}</strong>${p.client ? ` · ${esc(p.client)}` : ''}</span>
             ${p.venue ? `<span class="hint">${esc(p.venue)}</span>` : ''}</span>
         </a></li>`).join('')}</ul>` : '<p class="hint">Nothing on this day.</p>'}
       <a class="button secondary add-on-day" href="#/add/${cal.selected}">+ Add event on this day</a>
@@ -215,7 +215,7 @@ function renderEventDetail(id) {
     <a class="back" href="#/events">‹ Events</a>
     <article class="event-detail">
       <p class="event-id ${isTmpId(e.event_id) ? 'unnumbered' : ''}">${esc(displayId(e.event_id))}</p>
-      <h2 class="title">${esc(e.event_name || 'Untitled event')}</h2>
+      <h2 class="title">${esc(store.titleFor(e))}</h2>
       <p class="when">${esc(dateRange(e.first_date, e.last_date))}</p>
       ${e._error ? `<p class="error">Not synced: ${esc(e._error)}</p>` : ''}
       ${calls ? `<div class="calls">${calls}</div>` : ''}
@@ -224,7 +224,7 @@ function renderEventDetail(id) {
       <ul class="parts">${parts.map((d) => {
         const v = venueOf(d, e);
         return `<li>
-          <strong>${esc(d.day_name ? `${e.event_name} - ${d.day_name}` : e.event_name || 'Event')}</strong>
+          <strong>${esc(d.day_name || 'Event')}</strong>
           <span>${esc(dateRange(d.date, d.date))} · ${d.start_time ? esc(time12(d.start_time) + (d.end_time ? ` – ${time12(d.end_time)}` : '')) : 'All day'}</span>
           ${v.href ? `<a class="venue" href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.name || 'Open in Google Maps')}</a>` : ''}
           ${v.name || v.link ? fromHomeButton(v) : ''}

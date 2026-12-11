@@ -1,5 +1,6 @@
 // The event form, in the order she thinks about a booking:
-//   1. The event: its name, then each part (When · date · time · venue · map link)
+//   1. The events: each part with its own name (Haldi 1, Sangeet 1; optional),
+//      date, time, venue and map link. A booking has no name of its own.
 //   2. Event by: the client's name and phone (typed; a known phone is recognised)
 //   3. Event company, if any: name and phone (remembered from earlier events)
 //   4. Money, payment, notes
@@ -24,7 +25,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
     return;
   }
   const ev = existing || {
-    event_name: '', organizer: '', organizer_phone: '', organizer_contact_id: '',
+    organizer: '', organizer_phone: '', organizer_contact_id: '',
     client_name: '', client_phone: '', client_contact_id: '',
     advance_paid: '', travel_charges: '', total_amount: '', payment_status: 'Pending', notes: '',
   };
@@ -47,9 +48,6 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
 
       <section class="form-section">
         <h3>Event</h3>
-        <label class="field">Event name <span class="hint">e.g. Shaswat, JSW brand launch</span>
-          <input name="event_name" required value="${esc(ev.event_name)}" autocomplete="off">
-        </label>
         <div class="day-list"></div>
         <div class="schedule-actions">
           <button type="button" class="secondary add-day">+ Add another event</button>
@@ -139,7 +137,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
     row.innerHTML = `
       <div class="day-head"><span class="day-label"></span>
         <button type="button" class="link remove-day">Remove</button></div>
-      <label class="field">When <span class="hint">e.g. Haldi, Sangeet, Day 1</span>
+      <label class="field">Event name <span class="hint">optional, e.g. Haldi 1, Sangeet 1</span>
         <input name="day_name" value="${esc(d.day_name || '')}" autocomplete="off"></label>
       <label class="field">Date <input type="date" name="date" required value="${esc(d.date || '')}"></label>
       <div class="times">
@@ -174,8 +172,8 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
     const rows = [...dayList.querySelectorAll('.day')];
     rows.forEach((r, i) => {
       const name = r.querySelector('[name=day_name]').value.trim();
-      const base = rows.length > 1 ? `Event ${i + 1}` : 'When & where';
-      r.querySelector('.day-label').textContent = name && rows.length > 1 ? `${base} · ${name}` : base;
+      const base = rows.length > 1 ? `Event ${i + 1}` : 'Event';
+      r.querySelector('.day-label').textContent = name ? `${base} · ${name}` : base;
       r.querySelector('.remove-day').hidden = rows.length === 1;
     });
   }
@@ -291,9 +289,6 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
     e.preventDefault();
     errorBox.hidden = true;
 
-    const name = field('event_name').value.trim();
-    if (!name) return fail('Give the event a name.', field('event_name'));
-
     const dayRecords = [];
     for (const r of cards()) {
       const date = r.querySelector('[name=date]').value;
@@ -339,7 +334,6 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
 
     const event = {
       event_id: existing ? existing.event_id : '',
-      event_name: name,
       client_name: clientName,
       client_phone: clientPh,
       client_contact_id: clientId,
@@ -366,7 +360,7 @@ export function renderEventForm(root, { eventId, role, onSaved, onCancel, defaul
   const del = form.querySelector('.delete');
   if (del) {
     del.addEventListener('click', () => {
-      if (!confirm(`Delete "${ev.event_name}" (${displayId(ev.event_id)})? This removes it from the sheet too.`)) return;
+      if (!confirm(`Delete "${store.titleFor(ev)}" (${displayId(ev.event_id)})? This removes it from the sheet too.`)) return;
       const res = store.deleteEvent(ev.event_id);
       if (!res.ok) return fail(res.error);
       onSaved(null);

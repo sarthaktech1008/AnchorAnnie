@@ -187,6 +187,17 @@ export function daysFor(eventId) {
     .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
 }
 
+/**
+ * What to call a booking, which has no name of its own: its parts' names
+ * ("Haldi 1 + Sangeet 1"), else the client, else the company.
+ */
+export function titleFor(e) {
+  if (!e) return 'Event';
+  const names = [...new Set(daysFor(e.event_id).map((d) => String(d.day_name || '').trim()).filter(Boolean))];
+  if (names.length) return names.length > 3 ? `${names.slice(0, 3).join(' + ')} +${names.length - 3}` : names.join(' + ');
+  return e.client_name || e.organizer || e.event_name || 'Event';
+}
+
 export function listContacts() {
   return Object.values(state.contacts).sort((a, b) => a.name.localeCompare(b.name));
 }

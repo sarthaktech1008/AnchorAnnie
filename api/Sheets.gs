@@ -11,13 +11,14 @@ const SHEETS_TAB_CONTACTS = 'Contacts';
  * Header names per tab, in the order a fresh sheet gets them.
  *
  * Events has ONE ROW PER PART: a wedding with a Haldi and a Sangeet is two
- * rows sharing one event_id, named "Shaswat - Haldi" and "Shaswat - Sangeet".
+ * rows sharing one event_id, with event_name "Haldi" and "Sangeet". A booking
+ * has no name of its own (not every event has one).
  * Booking-level columns (client, company, money, payment, notes, audit) are
  * filled on the event's FIRST row only, so summing total_amount stays right.
  */
 const SHEETS_SCHEMA = {
   'Events': [
-    'event_id', 'event_name', 'when', 'date', 'start_time', 'end_time',
+    'event_id', 'event_name', 'date', 'start_time', 'end_time',
     'venue', 'map_link',
     'client_name', 'client_phone', 'company', 'company_phone',
     'total_amount', 'advance_paid', 'travel_charges', 'balance_due',
@@ -40,7 +41,7 @@ const SHEETS_FORMATS = {
   // leading "=" becoming a formula.
   '@': ['event_id', 'part_id', 'contact_id', 'client_contact_id', 'company_contact_id',
         'phone', 'client_phone', 'company_phone', 'start_time', 'end_time',
-        'event_name', 'when', 'venue', 'map_link', 'client_name', 'company',
+        'event_name', 'venue', 'map_link', 'client_name', 'company',
         'payment_status', 'notes', 'created_by', 'updated_by', 'name', 'email'],
   'yyyy-mm-dd': ['date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],

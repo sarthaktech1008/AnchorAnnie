@@ -46,23 +46,6 @@ function events_balance(total, advance) {
   return Number(total) - (advance === '' || advance === null || advance === undefined ? 0 : Number(advance));
 }
 
-/** "Shaswat" + "Haldi" -> "Shaswat - Haldi". */
-function events_rowName(eventName, when) {
-  if (!when) return eventName;
-  if (!eventName) return when;
-  return eventName + ' - ' + when;
-}
-
-/** Inverse of events_rowName for one row: the event's own name. */
-function events_baseName(cell, when) {
-  const name = String(cell || '').trim();
-  const suffix = ' - ' + when;
-  if (when && name.length > suffix.length && name.slice(-suffix.length) === suffix) {
-    return name.slice(0, -suffix.length);
-  }
-  return name;
-}
-
 /** A map link must be a web link; anything else is refused. '' is fine. */
 function events_mapLink(v) {
   const link = util_text(v, 2000);
@@ -115,7 +98,6 @@ function events_parse(req, role) {
     items.push({
       event_id: id,
       custom_id: customId,
-      event_name: util_text(e.event_name, 300),
       organizer: util_text(e.organizer, 300),
       organizer_phone: util_text(e.organizer_phone, 40),
       organizer_contact_id: contactIds[0],
@@ -271,8 +253,7 @@ function events_apply(tables, parsed, role, now, result, tz) {
       // Reuse the old row so columns added by hand survive an edit.
       const row = r.oldByPart[d.day_id] ? r.oldByPart[d.day_id].slice() : sheets_blankRow(ev);
       sheets_set(ev, row, 'event_id', id);
-      sheets_set(ev, row, 'event_name', events_rowName(item.event_name, d.day_name));
-      sheets_set(ev, row, 'when', d.day_name);
+      sheets_set(ev, row, 'event_name', d.day_name);
       sheets_set(ev, row, 'date', util_dateFromIso(d.date));
       sheets_set(ev, row, 'start_time', d.start_time);
       sheets_set(ev, row, 'end_time', d.end_time);
@@ -358,19 +339,17 @@ function events_fromTable(table, tz) {
       const row = table.rows[i];
       const date = util_isoDate(sheets_get(table, row, 'date'), tz);
       if (!date) return;
-      const when = String(sheets_get(table, row, 'when')).trim();
       const start = util_timeText(sheets_get(table, row, 'start_time'), tz);
       parts.push({
         day_id: String(sheets_get(table, row, 'part_id')).trim() || ('sheet-' + (i + 2)),
         event_id: id,
-        day_name: when,
+        day_name: String(sheets_get(table, row, 'event_name')).trim(),
         date: date,
         all_day: !start,
         start_time: start,
         end_time: start ? util_timeText(sheets_get(table, row, 'end_time'), tz) : '',
         location: String(sheets_get(table, row, 'venue')).trim(),
-        map_link: String(sheets_get(table, row, 'map_link')).trim(),
-        _base: events_baseName(sheets_get(table, row, 'event_name'), when)
+        map_link: String(sheets_get(table, row, 'map_link')).trim()
       });
     });
     parts.sort(function (a, b) {
@@ -378,18 +357,10 @@ function events_fromTable(table, tz) {
     });
     parts.forEach(function (p, i) { p.day_number = i + 1; });
 
-    // The event's own name: from its first part row, else the first named row.
-    let name = parts.length ? parts[0]._base : '';
-    if (!name) {
-      for (let i = 0; i < rows.length && !name; i++) {
-        name = events_baseName(sheets_get(table, rows[i], 'event_name'), String(sheets_get(table, rows[i], 'when')).trim());
-      }
-    }
-    parts.forEach(function (p) { delete p._base; days.push(p); });
+    parts.forEach(function (p) { days.push(p); });
 
     events.push({
       event_id: id,
-      event_name: name,
       organizer: String(get('company')).trim(),
       organizer_phone: String(get('company_phone')).trim(),
       organizer_contact_id: String(get('company_contact_id')).trim(),

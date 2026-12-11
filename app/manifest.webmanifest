@@ -1,6 +1,6 @@
 {
-  "name": "Anchor Bookings",
-  "short_name": "Bookings",
+  "name": "AS Bookings",
+  "short_name": "AS Bookings",
   "description": "Booking register for Anchor Abhinanda.",
   "id": "./",
   "start_url": "./#/events",
