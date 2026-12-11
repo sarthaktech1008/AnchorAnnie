@@ -20,10 +20,24 @@
   <div id="notices" class="notices" role="alert" hidden></div>
   <main id="main" class="app-main"></main>
   <nav id="nav" class="bottom-nav" hidden>
-    <a href="#/events" data-view="events">Events</a>
-    <a href="#/contacts" data-view="contacts">Contacts</a>
+    <button type="button" id="menu-btn" class="menu-btn" aria-controls="drawer" aria-expanded="false">☰ Menu</button>
+    <a href="#/events" data-view="events" class="home-btn">Home</a>
     <a href="#/add" data-view="add" class="add">+ Add</a>
   </nav>
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="drawer" class="drawer" aria-label="Menu" hidden>
+    <div class="drawer-head">
+      <strong>AS Bookings</strong>
+      <button type="button" class="link drawer-close">Close</button>
+    </div>
+    <p class="drawer-section">Bookings</p>
+    <a href="#/events" data-view="events">Home <span class="hint">calendar</span></a>
+    <a href="#/all" data-view="all">All events</a>
+    <p class="drawer-section">People</p>
+    <a href="#/contacts" data-view="contacts">Contacts</a>
+    <p class="drawer-section">Settings</p>
+    <a href="#/settings" data-view="settings">Home location</a>
+  </aside>
   <script type="module" src="app.js"></script>
 </body>
 </html>

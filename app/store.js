@@ -22,8 +22,8 @@ const HOME_KEY = 'anchor.home';
 const HOME_LINK_KEY = 'anchor.homeLink';
 // { mapLink: "lat,lng" | "" } learned from the endpoint. v2: v1 could hold a
 // wrong spot read from a Maps page body; renaming the key drops all of it.
-const GEO_KEY = 'anchor.geo2';
-const OLD_GEO_KEYS = ['anchor.geo'];
+const GEO_KEY = 'anchor.geo3'; // v3: links without coordinates now give their address text
+const OLD_GEO_KEYS = ['anchor.geo', 'anchor.geo2'];
 
 // ---------- session ----------
 

@@ -63,10 +63,10 @@ export function esc(v) {
 }
 
 /**
- * A Google Maps link (or typed coordinates) -> "lat,lng" written in the link, or ''.
- * Same rules as geo_fromText() in api/Geo.gs. Only coordinates are trusted, never
- * a place name inside a link. Share links (maps.app.goo.gl) give '' here; the
- * endpoint follows them (store.placeForLink).
+ * What a Google Maps link points at: "lat,lng" written in it, else the place
+ * text Google wrote into it (/maps/place/<name or address>/, or an address-like
+ * ?q=), else ''. Same rules as geo_fromText() in api/Geo.gs. Share links
+ * (maps.app.goo.gl) give '' here; the endpoint follows them (store.placeForLink).
  */
 export function placeFromLink(text) {
   let s = String(text || '').trim();
@@ -84,9 +84,13 @@ export function placeFromLink(text) {
     const m = new RegExp(t).exec(s);
     if (m) {
       const x = Number(m[1]); const y = Number(m[2]);
-      return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180 ? `${x},${y}` : '';
+      if (Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180) return `${x},${y}`;
     }
   }
+  let m = /\/maps\/place\/([^/@?#]+)/.exec(s);
+  if (m && m[1].trim().length > 2) return m[1].trim();
+  m = /[?&](?:q|query)=([^&#]+)/.exec(s);
+  if (m && m[1].indexOf(',') > 0) return m[1].trim();
   return '';
 }
 

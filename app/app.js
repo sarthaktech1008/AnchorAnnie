@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { renderEventForm } from './form.js';
 import { renderMonth } from './calendar.js';
-import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl, placeFromLink } from './format.js';
+import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl, isCoords } from './format.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -73,7 +73,6 @@ function eventRow(e) {
         ${where ? `<span class="where">${esc(where)}</span>` : ''}
         <span class="meta">
           <span class="id ${isTmpId(e.event_id) ? 'unnumbered' : ''}">${esc(displayId(e.event_id))}</span>
-          <span class="total">${e.total_amount === '' ? '' : esc(rupees(e.total_amount))}</span>
         </span>
         ${e._error ? `<span class="error">Not synced: ${esc(e._error)}</span>` : ''}
       </a>
@@ -81,7 +80,38 @@ function eventRow(e) {
 }
 
 // Calendar state survives re-renders (e.g. when a sync lands).
-const cal = { month: todayIso().slice(0, 7), selected: todayIso() };
+const cal = { month: todayIso().slice(0, 7), selected: todayIso(), tab: 'upcoming', scroll: 0 };
+
+/** Upcoming soonest first; past most recent first. Optional text filter. */
+function splitEvents(query = '') {
+  const today = todayIso();
+  const q = query.trim().toLowerCase();
+  const all = store.listEvents().filter((e) => !q || [
+    store.titleFor(e), e.client_name, e.organizer, e.event_id,
+    ...store.daysFor(e.event_id).map((d) => d.location),
+  ].some((v) => String(v || '').toLowerCase().includes(q)));
+  return {
+    all,
+    upcoming: all.filter((e) => (e.last_date || e.first_date) >= today).sort((a, b) => a.first_date.localeCompare(b.first_date)),
+    past: all.filter((e) => (e.last_date || e.first_date) < today).sort((a, b) => b.first_date.localeCompare(a.first_date)),
+  };
+}
+
+/** Upcoming | Past tabs over one list. `scroll` makes it a fixed-height scrolling box. */
+function listPanel({ upcoming, past }, tab, { scroll }) {
+  const items = tab === 'past' ? past : upcoming;
+  const empty = tab === 'past' ? 'No past events.' : 'Nothing coming up.';
+  return `
+    <section class="list-panel">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="upcoming" aria-selected="${tab !== 'past'}">Upcoming <span class="count">${upcoming.length}</span></button>
+        <button type="button" role="tab" data-tab="past" aria-selected="${tab === 'past'}">Past <span class="count">${past.length}</span></button>
+      </div>
+      <div class="${scroll ? 'list-scroll' : 'list-plain'}">
+        ${items.length ? `<ul class="events">${items.map(eventRow).join('')}</ul>` : `<p class="empty">${empty}</p>`}
+      </div>
+    </section>`;
+}
 
 /** { "2026-12-14": [{ label, eventId, time, venue, unsynced }] } from every event part. */
 function partsByDate() {
@@ -116,12 +146,7 @@ function partsByDate() {
 const dayTitle = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function renderEvents() {
-  const today = todayIso();
-  const all = store.listEvents();
-  const upcoming = all.filter((e) => (e.last_date || e.first_date) >= today)
-    .sort((a, b) => a.first_date.localeCompare(b.first_date));
-  const past = all.filter((e) => (e.last_date || e.first_date) < today)
-    .sort((a, b) => b.first_date.localeCompare(a.first_date));
+  const lists = splitEvents();
   const byDate = partsByDate();
   const dayParts = byDate[cal.selected] || [];
 
@@ -137,12 +162,20 @@ function renderEvents() {
         </a></li>`).join('')}</ul>` : '<p class="hint">Nothing on this day.</p>'}
       <a class="button secondary add-on-day" href="#/add/${cal.selected}">+ Add event on this day</a>
     </section>
-    ${all.length ? `
-      <section><h2>Upcoming</h2>
-        ${upcoming.length ? `<ul class="events">${upcoming.map(eventRow).join('')}</ul>` : '<p class="empty">Nothing coming up.</p>'}
-      </section>
-      ${past.length ? `<section><h2>Past</h2><ul class="events">${past.map(eventRow).join('')}</ul></section>` : ''}`
+    ${lists.all.length ? listPanel(lists, cal.tab, { scroll: true })
     : '<p class="empty">No events yet. Tap a day, then “Add event on this day”.</p>'}`;
+
+  // The list scrolls inside its own box; keep its place across re-renders.
+  const box = main.querySelector('.list-scroll');
+  if (box) {
+    box.scrollTop = cal.scroll;
+    box.addEventListener('scroll', () => { cal.scroll = box.scrollTop; }, { passive: true });
+  }
+  main.querySelectorAll('.list-panel [data-tab]').forEach((b) => b.addEventListener('click', () => {
+    cal.tab = b.dataset.tab;
+    cal.scroll = 0;
+    renderEvents();
+  }));
 
   renderMonth(main.querySelector('.calendar'), {
     month: cal.month,
@@ -158,6 +191,28 @@ function renderEvents() {
       renderEvents();
     },
   });
+}
+
+// ---------- all events (side menu) ----------
+
+const allView = { tab: 'upcoming', query: '' };
+
+function renderAllEvents() {
+  main.innerHTML = `
+    <h2>All events</h2>
+    <input class="search" type="search" placeholder="Search event, client, company, venue or number" autocomplete="off" value="${esc(allView.query)}">
+    <div class="all-list"></div>`;
+  const input = main.querySelector('.search');
+  const box = main.querySelector('.all-list');
+  const draw = () => {
+    box.innerHTML = listPanel(splitEvents(allView.query), allView.tab, { scroll: false });
+    box.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      allView.tab = b.dataset.tab;
+      draw();
+    }));
+  };
+  input.addEventListener('input', () => { allView.query = input.value; draw(); });
+  draw();
 }
 
 // ---------- phone numbers: always tappable ----------
@@ -251,12 +306,11 @@ function renderEventDetail(id) {
 
       <a class="button edit" href="#/edit/${encodeURIComponent(e.event_id)}">Edit event</a>
     </article>`;
-  wireHome(() => renderEventDetail(id));
 }
 
 // ---------- home -> venue directions ----------
 
-/** The exact place for a route: map link (read for its pin) beats typed text. */
+/** Where routes start: what the home Maps link points at, else the typed address. */
 function homePlace() {
   return store.placeForLink(store.getHomeLink()) || store.getHome();
 }
@@ -267,60 +321,61 @@ function fromHomeButton(v) {
   if (!destination) return '';
   return origin
     ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(origin, destination))}" target="_blank" rel="noopener">Route ↗</a>`
-    : '<button type="button" class="secondary route set-home">Route ↗</button>';
+    : '<a class="button secondary route" href="#/settings">Route ↗</a>';
 }
 
 function homeLine() {
   const home = store.getHome();
   const link = store.getHomeLink();
-  const label = home || (link ? 'Google Maps link' : '');
-  const pin = { pin: ' · exact spot from your link', pending: ' · checking your link…', none: ' · your link has no exact spot, so routes start from the address' }[store.linkStatus(link)];
-  return `<div class="home-line">
-      ${label
-        ? `<span class="hint">Home: ${esc(label)}${link ? pin : ''}</span> <button type="button" class="link set-home">Change</button>`
-        : '<span class="hint">Set your home once to get routes and distance.</span> <button type="button" class="link set-home">Set home</button>'}
-    </div>
-    <form class="home-form" hidden novalidate>
-      <label class="field">Home address
-        <input name="home" type="text" autocomplete="street-address" placeholder="e.g. Plot 12, Saheed Nagar, Bhubaneswar" value="${esc(home)}">
-      </label>
-      <label class="field">Google Maps link or coordinates <span class="hint">optional; the exact spot. In Google Maps, long-press your home: copy the coordinates shown (e.g. 20.3533, 85.8266) or tap Share and copy the link.</span>
-        <input name="home_link" type="text" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${esc(link)}">
-      </label>
-      <p class="hint">Saved on this phone only.</p>
-      <p class="error" role="alert" hidden></p>
-      <div class="row">
-        <button type="submit">Save home</button>
-        <button type="button" class="secondary cancel-home">Cancel</button>
-      </div>
-    </form>`;
+  if (!home && !link) {
+    return '<div class="home-line"><span class="hint">Set your home once to get routes.</span> <a class="link" href="#/settings">Set home</a></div>';
+  }
+  return `<div class="home-line"><span class="hint">Routes start from home${home ? `: ${esc(home)}` : ''}</span> <a class="link" href="#/settings">Change</a></div>`;
 }
 
-function wireHome(redraw) {
-  const form = main.querySelector('.home-form');
-  if (!form) return;
-  main.querySelectorAll('.set-home').forEach((b) => b.addEventListener('click', () => {
-    form.hidden = false;
-    form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    form.elements.home.focus();
-  }));
-  form.querySelector('.cancel-home').addEventListener('click', () => { form.hidden = true; });
+/** Settings › Home location: an address and the home's Google Maps link. */
+function renderSettings(saved = false) {
+  const home = store.getHome();
+  const link = store.getHomeLink();
+  const place = store.placeForLink(link);
+  const status = !link ? ''
+    : place ? (isCoords(place) ? '✓ Routes start from the exact spot in your Maps link.' : `✓ Routes start from your Maps link: <strong>${esc(place)}</strong>`)
+    : store.linkStatus(link) === 'pending' ? 'Reading your Maps link…'
+    : 'Could not read this Maps link yet; routes start from the address until it can be read.';
+  main.innerHTML = `
+    <a class="back" href="#/events">‹ Home</a>
+    <form class="settings-form" novalidate>
+      <h2>Home location</h2>
+      <p class="hint">Where “Route ↗” on an event starts from. Saved on this phone only.</p>
+      <label class="field">Google Maps link
+        <input name="home_link" type="url" inputmode="url" autocomplete="off" placeholder="https://maps.app.goo.gl/…" value="${esc(link)}">
+      </label>
+      <p class="hint">In Google Maps, open your home, tap Share, then Copy link, and paste it here.</p>
+      <label class="field">Address <span class="hint">optional, a name for it</span>
+        <input name="home" type="text" autocomplete="street-address" placeholder="e.g. Saheed Nagar, Bhubaneswar" value="${esc(home)}">
+      </label>
+      ${status ? `<p class="link-status">${status}</p>` : ''}
+      ${saved ? '<p class="saved" role="status">Saved.</p>' : ''}
+      <p class="error" role="alert" hidden></p>
+      <div class="actions"><button type="submit">Save home</button></div>
+    </form>`;
+  const form = main.querySelector('form');
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const err = form.querySelector('.error');
-    const link = form.elements.home_link.value.trim();
-    if (link && !/^https?:\/\//i.test(link) && !placeFromLink(link)) {
-      err.textContent = 'Paste a Google Maps link (https://…) or coordinates like 20.3533, 85.8266';
+    const newLink = form.elements.home_link.value.trim();
+    if (newLink && !/^https?:\/\//i.test(newLink)) {
+      err.textContent = 'Paste a Google Maps link (it starts with https://)';
       err.hidden = false;
       return;
     }
-    if (!store.setHome(form.elements.home.value, link)) {
-      err.textContent = 'Could not save the home address on this phone.';
+    if (!store.setHome(form.elements.home.value, newLink)) {
+      err.textContent = 'Could not save the home location on this phone.';
       err.hidden = false;
       return;
     }
-    redraw();
-    if (link) store.sync(); // lets the endpoint read a share link's exact spot
+    renderSettings(true);
+    if (newLink) store.sync(); // the endpoint reads share links
   });
 }
 
@@ -435,11 +490,12 @@ function route() {
   nav.hidden = inForm;
   document.body.classList.toggle('in-form', inForm);
   const id = param ? decodeURIComponent(param) : '';
-  nav.querySelectorAll('a').forEach((a) => {
-    const v = view || 'events';
-    const tab = v === 'event' || v === 'edit' ? 'events' : v === 'contact' ? 'contacts' : v;
+  const v = view || 'events';
+  const tab = v === 'event' || v === 'edit' ? 'events' : v === 'contact' ? 'contacts' : v;
+  document.querySelectorAll('#nav a, #drawer a').forEach((a) => {
     a.classList.toggle('active', a.dataset.view === tab);
   });
+  closeDrawer();
   window.scrollTo(0, 0);
 
   // After a save, show the event; after a delete, the calendar.
@@ -464,6 +520,12 @@ function route() {
         onCancel: () => { location.hash = `#/event/${encodeURIComponent(id)}`; },
       });
       break;
+    case 'all':
+      renderAllEvents();
+      break;
+    case 'settings':
+      renderSettings();
+      break;
     case 'contacts':
       renderContacts();
       break;
@@ -482,6 +544,8 @@ function route() {
 function refreshIfListView() {
   const [, view = 'events', param] = location.hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
   if (view === 'events') renderEvents();
+  else if (view === 'all' && !main.querySelector('.search:focus')) renderAllEvents();
+  else if (view === 'settings' && !main.querySelector('form :focus')) renderSettings();
   else if (view === 'event') {
     // A tmp- id may just have been numbered: move the URL to the real one.
     const e = store.getEvent(decodeURIComponent(param));
@@ -490,6 +554,35 @@ function refreshIfListView() {
   }
   else if (view === 'contacts' && !main.querySelector('.search:focus')) renderContacts();
 }
+
+// ---------- side menu ----------
+
+const drawer = document.getElementById('drawer');
+const backdrop = document.getElementById('drawer-backdrop');
+const menuBtn = document.getElementById('menu-btn');
+
+function openDrawer() {
+  drawer.hidden = false;
+  backdrop.hidden = false;
+  requestAnimationFrame(() => document.body.classList.add('drawer-open'));
+  menuBtn.setAttribute('aria-expanded', 'true');
+  (drawer.querySelector('a.active') || drawer.querySelector('a')).focus();
+}
+
+function closeDrawer() {
+  if (drawer.hidden) return;
+  document.body.classList.remove('drawer-open');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  drawer.hidden = true;
+  backdrop.hidden = true;
+}
+
+menuBtn.addEventListener('click', () => (drawer.hidden ? openDrawer() : closeDrawer()));
+backdrop.addEventListener('click', closeDrawer);
+drawer.querySelector('.drawer-close').addEventListener('click', closeDrawer);
+// Tapping the page you are already on still closes the menu.
+drawer.addEventListener('click', (e) => { if (e.target.closest('a')) closeDrawer(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
 // ---------- header status ----------
 
