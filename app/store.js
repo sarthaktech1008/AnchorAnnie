@@ -20,7 +20,10 @@ const ROLE_KEY = 'anchor.role';
 const STORE_KEY = 'anchor.store.v1';
 const HOME_KEY = 'anchor.home';
 const HOME_LINK_KEY = 'anchor.homeLink';
-const GEO_KEY = 'anchor.geo'; // { mapLink: "lat,lng" | place name | "" } learned from the endpoint
+// { mapLink: "lat,lng" | "" } learned from the endpoint. v2: v1 could hold a
+// wrong spot read from a Maps page body; renaming the key drops all of it.
+const GEO_KEY = 'anchor.geo2';
+const OLD_GEO_KEYS = ['anchor.geo'];
 
 // ---------- session ----------
 
@@ -74,6 +77,7 @@ export function setHome(address, link = '') {
 
 function geoCache() {
   try {
+    for (const k of OLD_GEO_KEYS) localStorage.removeItem(k);
     return JSON.parse(readKey(GEO_KEY) || '{}');
   } catch (err) {
     return {};
@@ -86,17 +90,21 @@ function geoCache() {
  */
 export function placeForLink(link) {
   if (!link) return '';
-  const direct = placeFromLink(link);
-  if (isCoords(direct)) return direct;
-  const known = geoCache()[link];
-  return known || direct;
+  return placeFromLink(link) || geoCache()[link] || '';
+}
+
+/** 'pin' (exact spot known), 'pending' (not checked yet) or 'none' (link has no exact spot). */
+export function linkStatus(link) {
+  if (!link) return 'none';
+  if (placeForLink(link)) return 'pin';
+  return link in geoCache() ? 'none' : 'pending';
 }
 
 /** Map links whose exact spot is not known yet (share links, mostly). */
 function unresolvedLinks() {
   const cache = geoCache();
   const links = [getHomeLink(), ...Object.values(state.days).map((d) => d.map_link)]
-    .filter((l) => l && /^https?:\/\//i.test(l) && !(l in cache) && !isCoords(placeFromLink(l)));
+    .filter((l) => l && /^https?:\/\//i.test(l) && !(l in cache) && !placeFromLink(l));
   return [...new Set(links)].slice(0, 30);
 }
 

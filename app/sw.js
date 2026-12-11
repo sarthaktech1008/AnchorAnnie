@@ -5,7 +5,7 @@
 // BUMP CACHE_VERSION ON EVERY DEPLOY. Cache-first means the phone keeps serving
 // the old files until this string changes. Forget, and a shipped fix never
 // reaches her phone.
-const CACHE_VERSION = 'v2026-12-12-3';
+const CACHE_VERSION = 'v2026-12-12-4';
 const CACHE = `anchor-shell-${CACHE_VERSION}`;
 
 // Every file the app needs to start. A missing module here means the app

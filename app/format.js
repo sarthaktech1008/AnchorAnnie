@@ -63,31 +63,30 @@ export function esc(v) {
 }
 
 /**
- * A Google Maps link (or typed coordinates) -> "lat,lng", or a place name, or ''.
- * Same rules as geo_fromText() in api/Geo.gs. Share links (maps.app.goo.gl)
- * give '' here; the endpoint follows them (store.placeForLink).
+ * A Google Maps link (or typed coordinates) -> "lat,lng" written in the link, or ''.
+ * Same rules as geo_fromText() in api/Geo.gs. Only coordinates are trusted, never
+ * a place name inside a link. Share links (maps.app.goo.gl) give '' here; the
+ * endpoint follows them (store.placeForLink).
  */
 export function placeFromLink(text) {
   let s = String(text || '').trim();
   if (!s) return '';
   try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (err) { /* keep raw */ }
   const num = '(-?\\d{1,3}\\.\\d+)';
-  const pair = (a, b) => {
-    const x = Number(a); const y = Number(b);
-    return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180 ? `${x},${y}` : '';
-  };
-  let m = new RegExp(`!3d${num}!4d${num}`).exec(s);
-  if (m) return pair(m[1], m[2]);
-  m = new RegExp(`[?&](?:q|query|destination|daddr|ll|center)=${num},\\s*${num}`).exec(s);
-  if (m) return pair(m[1], m[2]);
-  m = new RegExp(`@${num},${num}`).exec(s);
-  if (m) return pair(m[1], m[2]);
-  m = new RegExp(`^${num},\\s*${num}$`).exec(s);
-  if (m) return pair(m[1], m[2]);
-  m = /[?&](?:q|query)=([^&#]+)/.exec(s);
-  if (m && m[1].trim()) return m[1].trim();
-  m = /\/maps\/place\/([^/@?#]+)/.exec(s);
-  if (m && m[1].trim()) return m[1].trim();
+  const tries = [
+    `!3d${num}!4d${num}`,
+    `[?&](?:q|query|destination|daddr|ll)=${num},\\s*${num}`,
+    `/maps/(?:place|search)/${num},\\s*${num}`,
+    `@${num},${num}`,
+    `^${num},\\s*${num}$`,
+  ];
+  for (const t of tries) {
+    const m = new RegExp(t).exec(s);
+    if (m) {
+      const x = Number(m[1]); const y = Number(m[2]);
+      return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180 ? `${x},${y}` : '';
+    }
+  }
   return '';
 }
 

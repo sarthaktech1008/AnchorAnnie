@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { renderEventForm } from './form.js';
 import { renderMonth } from './calendar.js';
-import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl } from './format.js';
+import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl, mapsDirectionsUrl, placeFromLink } from './format.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -223,11 +223,15 @@ function renderEventDetail(id) {
       <h3>Event</h3>
       <ul class="parts">${parts.map((d) => {
         const v = venueOf(d, e);
+        // The route button sits top-right, well away from the venue row at the
+        // bottom, so tapping a short venue name never starts a route by mistake.
         return `<li>
-          <strong>${esc(d.day_name || 'Event')}</strong>
+          <div class="part-head">
+            <strong>${esc(d.day_name || 'Event')}</strong>
+            ${v.name || v.link ? fromHomeButton(v) : ''}
+          </div>
           <span>${esc(dateRange(d.date, d.date))} · ${d.start_time ? esc(time12(d.start_time) + (d.end_time ? ` – ${time12(d.end_time)}` : '')) : 'All day'}</span>
-          ${v.href ? `<a class="venue" href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.name || 'Open in Google Maps')}</a>` : ''}
-          ${v.name || v.link ? fromHomeButton(v) : ''}
+          ${v.href ? `<a class="venue" href="${esc(v.href)}" target="_blank" rel="noopener"><span>${esc(v.name || 'Open in Google Maps')}</span><span class="venue-go" aria-hidden="true">Map ›</span></a>` : ''}
         </li>`;
       }).join('')}</ul>
       ${anyVenue ? homeLine() : ''}
@@ -262,25 +266,26 @@ function fromHomeButton(v) {
   const destination = store.placeForLink(v.link) || v.name;
   if (!destination) return '';
   return origin
-    ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(origin, destination))}" target="_blank" rel="noopener">Route from home</a>`
-    : '<button type="button" class="secondary route set-home">Route from home</button>';
+    ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(origin, destination))}" target="_blank" rel="noopener">Route ↗</a>`
+    : '<button type="button" class="secondary route set-home">Route ↗</button>';
 }
 
 function homeLine() {
   const home = store.getHome();
   const link = store.getHomeLink();
-  const label = home || (link ? 'pinned on Google Maps' : '');
+  const label = home || (link ? 'Google Maps link' : '');
+  const pin = { pin: ' · exact spot from your link', pending: ' · checking your link…', none: ' · your link has no exact spot, so routes start from the address' }[store.linkStatus(link)];
   return `<div class="home-line">
       ${label
-        ? `<span class="hint">Home: ${esc(label)}${home && link ? ' · pinned' : ''}</span> <button type="button" class="link set-home">Change</button>`
+        ? `<span class="hint">Home: ${esc(label)}${link ? pin : ''}</span> <button type="button" class="link set-home">Change</button>`
         : '<span class="hint">Set your home once to get routes and distance.</span> <button type="button" class="link set-home">Set home</button>'}
     </div>
     <form class="home-form" hidden novalidate>
       <label class="field">Home address
         <input name="home" type="text" autocomplete="street-address" placeholder="e.g. Plot 12, Saheed Nagar, Bhubaneswar" value="${esc(home)}">
       </label>
-      <label class="field">Google Maps link <span class="hint">optional; the exact spot. In Google Maps, long-press your home, tap Share, copy the link.</span>
-        <input name="home_link" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${esc(link)}">
+      <label class="field">Google Maps link or coordinates <span class="hint">optional; the exact spot. In Google Maps, long-press your home: copy the coordinates shown (e.g. 20.3533, 85.8266) or tap Share and copy the link.</span>
+        <input name="home_link" type="text" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${esc(link)}">
       </label>
       <p class="hint">Saved on this phone only.</p>
       <p class="error" role="alert" hidden></p>
@@ -304,8 +309,8 @@ function wireHome(redraw) {
     ev.preventDefault();
     const err = form.querySelector('.error');
     const link = form.elements.home_link.value.trim();
-    if (link && !/^https?:\/\//i.test(link)) {
-      err.textContent = 'The Google Maps link should start with https://';
+    if (link && !/^https?:\/\//i.test(link) && !placeFromLink(link)) {
+      err.textContent = 'Paste a Google Maps link (https://…) or coordinates like 20.3533, 85.8266';
       err.hidden = false;
       return;
     }

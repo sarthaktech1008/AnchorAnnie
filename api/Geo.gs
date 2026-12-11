@@ -11,24 +11,27 @@ const GEO_HOST = /^(?:[a-z0-9-]+\.)*(?:google\.[a-z.]{2,6}|goo\.gl|g\.co)$/i;
 const GEO_MAX_URLS = 30;
 const GEO_MAX_HOPS = 6;
 
-/** Same rules as placeFromLink() in app/format.js. '' when nothing usable. */
+/**
+ * Same rules as placeFromLink() in app/format.js: "lat,lng" written in the link
+ * itself, or ''. Only coordinates are trusted. A place NAME inside a link
+ * ("q=Home") is not: Google would route to whatever it guesses that means.
+ */
 function geo_fromText(text) {
   let s = String(text || '').trim();
   if (!s) return '';
   try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (err) { /* keep raw */ }
   const num = '(-?\\d{1,3}\\.\\d+)';
-  let m = new RegExp('!3d' + num + '!4d' + num).exec(s);
-  if (m) return geo_pair(m[1], m[2]);
-  m = new RegExp('[?&](?:q|query|destination|daddr|ll|center)=' + num + ',\\s*' + num).exec(s);
-  if (m) return geo_pair(m[1], m[2]);
-  m = new RegExp('@' + num + ',' + num).exec(s);
-  if (m) return geo_pair(m[1], m[2]);
-  m = new RegExp('^' + num + ',\\s*' + num + '$').exec(s);
-  if (m) return geo_pair(m[1], m[2]);
-  m = /[?&](?:q|query)=([^&#]+)/.exec(s);
-  if (m && m[1].trim()) return m[1].trim();
-  m = /\/maps\/place\/([^/@?#]+)/.exec(s);
-  if (m && m[1].trim()) return m[1].trim();
+  const tries = [
+    '!3d' + num + '!4d' + num,                                         // the place's own pin
+    '[?&](?:q|query|destination|daddr|ll)=' + num + ',\\s*' + num,     // ?q=20.29,85.82
+    '/maps/(?:place|search)/' + num + ',\\s*' + num,                   // /maps/search/20.29,85.82
+    '@' + num + ',' + num,                                             // map centred on it
+    '^' + num + ',\\s*' + num + '$'                                    // typed coordinates
+  ];
+  for (let i = 0; i < tries.length; i++) {
+    const m = new RegExp(tries[i]).exec(s);
+    if (m) return geo_pair(m[1], m[2]);
+  }
   return '';
 }
 
@@ -43,19 +46,25 @@ function geo_host(url) {
   return m ? m[1] : '';
 }
 
-/** Follows a Google Maps link's redirects until something routable shows up. */
+/**
+ * Follows a Google Maps link's redirects until a URL carries coordinates.
+ * Never reads the page itself: a Maps page with no place in its URL is centred
+ * on wherever the REQUEST came from (Google's servers), which is how a random
+ * location once got in. No coordinates in the URLs -> '' (the app then routes
+ * by the typed address).
+ */
 function geo_resolve(url) {
   let current = String(url || '').trim();
   for (let hop = 0; hop <= GEO_MAX_HOPS; hop++) {
     if (!GEO_HOST.test(geo_host(current))) return '';
     const direct = geo_fromText(current);
-    if (direct && /^-?\d/.test(direct)) return direct; // coordinates: done
+    if (direct) return direct;
     let res;
     try {
       res = UrlFetchApp.fetch(current, { followRedirects: false, muteHttpExceptions: true });
     } catch (err) {
       console.warn('geo_resolve fetch failed', current, err && err.message);
-      return direct;
+      return '';
     }
     const code = res.getResponseCode();
     const headers = res.getAllHeaders();
@@ -64,13 +73,7 @@ function geo_resolve(url) {
       current = Array.isArray(next) ? next[0] : String(next);
       continue;
     }
-    if (code === 200) {
-      const body = res.getContentText().slice(0, 500000);
-      const m = /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(body) ||
-        /center=(-?\d{1,3}\.\d+)%2C(-?\d{1,3}\.\d+)/.exec(body);
-      if (m) return geo_pair(m[1], m[2]);
-    }
-    return direct;
+    return '';
   }
   return '';
 }

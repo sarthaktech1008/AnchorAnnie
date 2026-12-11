@@ -194,7 +194,14 @@ ul.events, ul.contacts { list-style: none; margin: 0; padding: 0; display: grid;
 .button.call .hint { color: var(--on-accent); opacity: 0.8; }
 .parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .parts li { display: grid; gap: 2px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-.parts .route { margin-top: 6px; min-height: 40px; }
+.part-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.parts .route { flex: none; min-height: 36px; padding: 0 14px; font-size: 0.85rem; border-radius: 999px; }
+.parts .venue {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin-top: 10px; padding: 12px 0 2px; min-height: 44px; border-top: 1px solid var(--line); text-decoration: none;
+}
+.parts .venue span:first-child { text-decoration: underline; }
+.parts .venue .venue-go { flex: none; font-size: 0.85rem; font-weight: 600; }
 .home-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 8px 0 0; }
 .home-form { display: grid; gap: 8px; margin: 10px 0 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .home-form .hint { margin: 0; }
