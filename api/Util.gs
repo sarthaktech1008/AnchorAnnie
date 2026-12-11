@@ -15,6 +15,11 @@ function util_error(code, message) {
   return util_json({ ok: false, error: code, message: message });
 }
 
+/** An 8-char id (UUID slice) for day_id and contact_id. */
+function util_shortId() {
+  return Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+}
+
 /**
  * Resolves a passcode to 'owner', 'user', or null.
  * An unset Script Property never matches, so a blank passcode can never
