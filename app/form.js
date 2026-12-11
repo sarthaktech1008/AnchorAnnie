@@ -29,7 +29,10 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
 
   root.innerHTML = `
     <form class="event-form" novalidate>
-      <h2>${isNew ? 'New event' : 'Edit event'}</h2>
+      <div class="form-head">
+        <h2>${isNew ? 'New event' : 'Edit event'}</h2>
+        ${isOwner && !isNew ? '<button type="button" class="danger small delete">Delete</button>' : ''}
+      </div>
       <p class="event-id">Event ID: <strong>${isNew ? 'numbered when it syncs' : esc(displayId(ev.event_id))}</strong></p>
       ${ev._error ? `<p class="error">${esc(ev._error)}</p>` : ''}
       ${isOwner && unnumbered ? `
@@ -94,7 +97,6 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
       <p class="error form-error" role="alert" hidden></p>
       <div class="actions">
         <button type="submit">Save</button>
-        ${isOwner && !isNew ? '<button type="button" class="danger delete">Delete event</button>' : ''}
       </div>
     </form>`;
 

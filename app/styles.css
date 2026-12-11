@@ -198,3 +198,8 @@ a.tel { font-weight: 600; font-variant-numeric: tabular-nums; }
 .contact-item .contact-row { flex: 1; min-width: 0; }
 .button.call-sm { background: var(--ok); min-height: auto; padding: 0 16px; }
 .edit-contact { width: 100%; margin-top: 20px; }
+
+/* ----- form header: title left, Delete top-right ----- */
+.form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.form-head h2 { margin: 16px 0 6px; }
+button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
