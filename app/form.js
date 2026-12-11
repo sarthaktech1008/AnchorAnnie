@@ -2,7 +2,7 @@
 // inline contact pickers. Saving is local and instant; sync runs afterwards.
 
 import * as store from './store.js';
-import { esc, rupees, displayId, isTmpId, mapsSearchUrl } from './format.js';
+import { esc, rupees, displayId, isTmpId, mapsSearchUrl, todayIso } from './format.js';
 
 const ID_PATTERN = /^\d{4}\/\d{3,}$/;
 
@@ -48,7 +48,11 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
         <legend>Schedule</legend>
         <p class="hint">Add each part separately: a Haldi and a Sangeet, or Day 1 and Day 2 of a launch. Parts can share a date and have their own venue.</p>
         <div class="day-list"></div>
-        <button type="button" class="secondary add-day">+ Add another event</button>
+        <div class="schedule-actions">
+          <button type="button" class="secondary pick-dates">Same time &amp; venue on more dates</button>
+          <button type="button" class="secondary add-day">+ Add another event</button>
+        </div>
+        <div class="date-picker" hidden></div>
       </fieldset>
 
       <label class="field">Event by <span class="hint">event company; blank for a direct booking</span>
@@ -126,6 +130,7 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
     row.querySelector('.remove-day').addEventListener('click', () => {
       row.remove();
       relabelDays();
+      drawPicker();
     });
     dayList.appendChild(row);
     relabelDays();
@@ -140,6 +145,85 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
       r.querySelector('.remove-day').hidden = rows.length === 1;
     });
   };
+  // ----- multi-date picker: tap the dates an event runs on -----
+  // Each tapped date gets a card copying the FIRST card's time and venue.
+  // Tapping a date again removes its card (unless that date has several
+  // named parts, which are removed one by one with their Remove button).
+  const picker = form.querySelector('.date-picker');
+  const pickerState = { month: (defaultDate || todayIso()).slice(0, 7) };
+  const cards = () => [...dayList.querySelectorAll('.day')];
+  const cardDate = (r) => r.querySelector('[name=date]').value;
+
+  const sortCards = () => {
+    cards().sort((a, b) => (cardDate(a) || '9999').localeCompare(cardDate(b) || '9999'))
+      .forEach((r) => dayList.appendChild(r));
+    relabelDays();
+  };
+
+  const toggleDate = (date) => {
+    const onDate = cards().filter((r) => cardDate(r) === date);
+    if (onDate.length > 1) return; // several parts that day: remove them individually
+    if (onDate.length === 1) {
+      if (cards().length === 1) return; // always keep one
+      onDate[0].remove();
+    } else {
+      const blank = cards().find((r) => !cardDate(r));
+      if (blank) {
+        blank.querySelector('[name=date]').value = date;
+      } else {
+        const first = cards()[0];
+        const val = (n) => first.querySelector(`[name=${n}]`).value;
+        addDayRow({ date, start_time: val('start_time'), end_time: val('end_time'), location: val('day_location') });
+      }
+    }
+    sortCards();
+    drawPicker();
+  };
+
+  function drawPicker() {
+    if (picker.hidden) return;
+    const [y, m] = pickerState.month.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const chosen = new Set(cards().map(cardDate).filter(Boolean));
+    const isoOf = (d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const blanks = Array.from({ length: first.getDay() }, () => '<span></span>').join('');
+    const dayBtns = Array.from({ length: daysInMonth }, (_, i) => {
+      const iso = isoOf(i + 1);
+      return `<button type="button" class="pd ${chosen.has(iso) ? 'on' : ''}" data-date="${iso}" aria-pressed="${chosen.has(iso)}">${i + 1}</button>`;
+    }).join('');
+    picker.innerHTML = `
+      <p class="hint">Set the time and venue on the first card, then tap every date the event runs on. Tap again to remove.</p>
+      <div class="pd-head">
+        <button type="button" class="secondary pd-nav" data-step="-1" aria-label="Previous month">‹</button>
+        <strong>${new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(first)}</strong>
+        <button type="button" class="secondary pd-nav" data-step="1" aria-label="Next month">›</button>
+      </div>
+      <div class="pd-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w) => `<span class="wd">${w}</span>`).join('')}${blanks}${dayBtns}</div>
+      <button type="button" class="link pd-done">Done</button>`;
+  }
+
+  picker.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.classList.contains('pd')) toggleDate(btn.dataset.date);
+    else if (btn.classList.contains('pd-nav')) {
+      const [y, m] = pickerState.month.split('-').map(Number);
+      const d = new Date(y, m - 1 + Number(btn.dataset.step), 1);
+      pickerState.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      drawPicker();
+    } else if (btn.classList.contains('pd-done')) {
+      picker.hidden = true;
+    }
+  });
+  form.querySelector('.pick-dates').addEventListener('click', () => {
+    const firstDate = cards().map(cardDate).find(Boolean);
+    if (firstDate) pickerState.month = firstDate.slice(0, 7);
+    picker.hidden = !picker.hidden;
+    drawPicker();
+  });
+  dayList.addEventListener('change', drawPicker);
+
   (days.length ? days : [{ date: defaultDate }]).forEach((d) => addDayRow(d));
   form.querySelector('.add-day').addEventListener('click', () => {
     const dates = [...dayList.querySelectorAll('[name=date]')].map((i) => i.value).filter(Boolean);
