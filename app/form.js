@@ -10,7 +10,7 @@ const ID_PATTERN = /^\d{4}\/\d{3,}$/;
  * Renders the form into `root`. `eventId` is null for a new event.
  * Calls onSaved() after a successful local save or delete.
  */
-export function renderEventForm(root, { eventId, role, onSaved }) {
+export function renderEventForm(root, { eventId, role, onSaved, defaultDate = '' }) {
   const existing = eventId ? store.getEvent(eventId) : null;
   if (eventId && !existing) {
     root.innerHTML = `<p class="empty">That event is not on this phone. <a href="#/events">Back to events</a></p>`;
@@ -107,23 +107,18 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
     const row = document.createElement('div');
     row.className = 'day';
     row.dataset.dayId = d.day_id || store.newShortId();
-    const allDay = d.day_id ? d.all_day : false;
     row.innerHTML = `
       <div class="day-head"><span class="day-label"></span>
         <button type="button" class="link remove-day">Remove</button></div>
       <label class="field">Name <span class="hint">optional, e.g. Haldi, Sangeet</span>
         <input name="day_name" value="${esc(d.day_name || '')}" autocomplete="off"></label>
       <label class="field">Date <input type="date" name="date" required value="${esc(d.date || '')}"></label>
-      <label class="check"><input type="checkbox" name="all_day" ${allDay ? 'checked' : ''}> All day</label>
-      <div class="times" ${allDay ? 'hidden' : ''}>
-        <label class="field">Start <input type="time" name="start_time" value="${esc(d.start_time || '')}"></label>
+      <div class="times">
+        <label class="field">Start <span class="hint">optional</span><input type="time" name="start_time" value="${esc(d.start_time || '')}"></label>
         <label class="field">End <span class="hint">optional</span><input type="time" name="end_time" value="${esc(d.end_time || '')}"></label>
       </div>
       <label class="field">Venue <span class="hint">blank = the event's location below</span>
         <input name="day_location" value="${esc(d.location || '')}" autocomplete="off"></label>`;
-    row.querySelector('[name=all_day]').addEventListener('change', (e) => {
-      row.querySelector('.times').hidden = e.target.checked;
-    });
     row.querySelector('[name=day_name]').addEventListener('input', relabelDays);
     row.querySelector('.remove-day').addEventListener('click', () => {
       row.remove();
@@ -142,7 +137,7 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
       r.querySelector('.remove-day').hidden = rows.length === 1;
     });
   };
-  (days.length ? days : [{}]).forEach((d) => addDayRow(d));
+  (days.length ? days : [{ date: defaultDate }]).forEach((d) => addDayRow(d));
   form.querySelector('.add-day').addEventListener('click', () => {
     const dates = [...dayList.querySelectorAll('[name=date]')].map((i) => i.value).filter(Boolean);
     addDayRow({ date: dates.length ? dates[dates.length - 1] : '' }).querySelector('[name=day_name]').focus();
@@ -193,9 +188,8 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
     for (const r of dayRows) {
       const date = r.querySelector('[name=date]').value;
       if (!date) return fail('Every part of the event needs a date.', r.querySelector('[name=date]'));
-      const allDayBox = r.querySelector('[name=all_day]').checked;
       const start = r.querySelector('[name=start_time]').value;
-      const allDay = allDayBox || !start; // no time given means all day
+      const allDay = !start; // no start time given means all day
       dayRecords.push({
         day_id: r.dataset.dayId,
         date,
@@ -249,7 +243,7 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
 
     const res = store.saveEvent({ event, days: dayRecords, newContacts });
     if (!res.ok) return fail(res.error); // the form stays filled in: nothing is lost
-    onSaved();
+    onSaved(res.id);
   });
 
   const del = form.querySelector('.delete');
@@ -258,7 +252,7 @@ export function renderEventForm(root, { eventId, role, onSaved }) {
       if (!confirm(`Delete "${ev.event_name}" (${displayId(ev.event_id)})? This removes it from the sheet too.`)) return;
       const res = store.deleteEvent(ev.event_id);
       if (!res.ok) return fail(res.error);
-      onSaved();
+      onSaved(null);
     });
   }
 }

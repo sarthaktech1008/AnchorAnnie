@@ -1,7 +1,8 @@
 // Controller: session gate, hash router, list views, header sync status.
 import * as store from './store.js';
 import { renderEventForm } from './form.js';
-import { esc, rupees, dateRange, displayId, isTmpId, todayIso } from './format.js';
+import { renderMonth } from './calendar.js';
+import { esc, rupees, dateRange, displayId, isTmpId, todayIso, parseIso, time12, mapsSearchUrl } from './format.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -78,6 +79,32 @@ function eventRow(e) {
     </li>`;
 }
 
+// Calendar state survives re-renders (e.g. when a sync lands).
+const cal = { month: todayIso().slice(0, 7), selected: todayIso() };
+
+/** { "2026-12-14": [{ label, eventId, time, venue, unsynced }] } from every event part. */
+function partsByDate() {
+  const out = {};
+  for (const e of store.listEvents()) {
+    for (const d of store.daysFor(e.event_id)) {
+      (out[d.date] = out[d.date] || []).push({
+        label: d.day_name || e.event_name || 'Untitled',
+        eventName: e.event_name,
+        partName: d.day_name,
+        eventId: e.event_id,
+        time: d.start_time,
+        endTime: d.end_time,
+        venue: d.location || e.location,
+        unsynced: isTmpId(e.event_id),
+      });
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  return out;
+}
+
+const dayTitle = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
 function renderEvents() {
   const today = todayIso();
   const all = store.listEvents();
@@ -85,21 +112,101 @@ function renderEvents() {
     .sort((a, b) => a.first_date.localeCompare(b.first_date));
   const past = all.filter((e) => (e.last_date || e.first_date) < today)
     .sort((a, b) => b.first_date.localeCompare(a.first_date));
+  const byDate = partsByDate();
+  const dayParts = byDate[cal.selected] || [];
 
-  if (!all.length) {
-    main.innerHTML = `
-      <div class="empty">
-        <p>No events yet.</p>
-        <a class="button" href="#/add">Add the first event</a>
-      </div>`;
+  main.innerHTML = `
+    <section class="calendar"></section>
+    <section class="day-agenda">
+      <h2>${esc(dayTitle.format(parseIso(cal.selected)))}</h2>
+      ${dayParts.length ? `<ul class="agenda">${dayParts.map((p) => `
+        <li><a href="#/event/${encodeURIComponent(p.eventId)}">
+          <span class="time">${p.time ? esc(time12(p.time)) : 'All day'}</span>
+          <span class="what"><strong>${esc(p.eventName || 'Untitled event')}</strong>${p.partName ? ` · ${esc(p.partName)}` : ''}
+            ${p.venue ? `<span class="hint">${esc(p.venue)}</span>` : ''}</span>
+        </a></li>`).join('')}</ul>` : '<p class="hint">Nothing on this day.</p>'}
+      <a class="button secondary add-on-day" href="#/add/${cal.selected}">+ Add event on this day</a>
+    </section>
+    ${all.length ? `
+      <section><h2>Upcoming</h2>
+        ${upcoming.length ? `<ul class="events">${upcoming.map(eventRow).join('')}</ul>` : '<p class="empty">Nothing coming up.</p>'}
+      </section>
+      ${past.length ? `<section><h2>Past</h2><ul class="events">${past.map(eventRow).join('')}</ul></section>` : ''}`
+    : '<p class="empty">No events yet. Tap a day, then “Add event on this day”.</p>'}`;
+
+  renderMonth(main.querySelector('.calendar'), {
+    month: cal.month,
+    selected: cal.selected,
+    partsByDate: byDate,
+    onSelect: (date) => {
+      cal.selected = date;
+      cal.month = date.slice(0, 7);
+      renderEvents();
+    },
+    onMonth: (month) => {
+      cal.month = month;
+      renderEvents();
+    },
+  });
+}
+
+// ---------- event page (read-only) ----------
+
+function callButton(contactId, role) {
+  const c = contactId ? store.getContact(contactId) : null;
+  if (!c || !c.phone) return '';
+  return `<a class="button call" href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">Call ${esc(c.name)} <span class="hint">${esc(role)}</span></a>`;
+}
+
+function renderEventDetail(id) {
+  const e = store.getEvent(id);
+  if (!e) {
+    main.innerHTML = '<p class="empty">This event is not on this phone any more. <a href="#/events">Back to events</a></p>';
     return;
   }
+  const parts = store.daysFor(e.event_id);
+  const contact = e.organizer_contact_id ? store.getContact(e.organizer_contact_id) : null;
+  const calls = [callButton(e.client_contact_id, 'client'),
+    e.organizer_contact_id !== e.client_contact_id ? callButton(e.organizer_contact_id, 'contact') : ''].join('');
+  const row = (label, value) => (value ? `<div class="kv"><span>${esc(label)}</span><span>${value}</span></div>` : '');
+
   main.innerHTML = `
-    <section>
-      <h2>Upcoming</h2>
-      ${upcoming.length ? `<ul class="events">${upcoming.map(eventRow).join('')}</ul>` : '<p class="empty">Nothing coming up.</p>'}
-    </section>
-    ${past.length ? `<section><h2>Past</h2><ul class="events">${past.map(eventRow).join('')}</ul></section>` : ''}`;
+    <a class="back" href="#/events">‹ Events</a>
+    <article class="event-detail">
+      <p class="event-id ${isTmpId(e.event_id) ? 'unnumbered' : ''}">${esc(displayId(e.event_id))}</p>
+      <h2 class="title">${esc(e.event_name || 'Untitled event')}</h2>
+      <p class="when">${esc(dateRange(e.first_date, e.last_date))}</p>
+      ${e._error ? `<p class="error">Not synced: ${esc(e._error)}</p>` : ''}
+      ${calls ? `<div class="calls">${calls}</div>` : ''}
+
+      <h3>Schedule</h3>
+      <ul class="parts">${parts.map((d) => {
+        const venue = d.location || e.location;
+        return `<li>
+          <strong>${esc(d.day_name || e.event_name || 'Event')}</strong>
+          <span>${esc(dateRange(d.date, d.date))} · ${d.start_time ? esc(time12(d.start_time) + (d.end_time ? ` – ${time12(d.end_time)}` : '')) : 'All day'}</span>
+          ${venue ? `<a href="${esc(mapsSearchUrl(venue))}" target="_blank" rel="noopener">${esc(venue)}</a>` : ''}
+        </li>`;
+      }).join('')}</ul>
+
+      <h3>Booking</h3>
+      ${row('Event by', esc(e.organizer) || '<span class="hint">Direct booking</span>')}
+      ${row('Contact', contact ? `<a href="#/contact/${encodeURIComponent(contact.contact_id)}">${esc(contact.name)}</a>` : '')}
+      ${row('Client', e.client_contact_id && store.getContact(e.client_contact_id)
+        ? `<a href="#/contact/${encodeURIComponent(e.client_contact_id)}">${esc(e.client_name)}</a>` : esc(e.client_name))}
+      ${row('Location', e.location ? `<a href="${esc(e.map_link || mapsSearchUrl(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a>` : '')}
+
+      <h3>Money</h3>
+      ${row('Total', esc(rupees(e.total_amount)))}
+      ${row('Advance paid', esc(rupees(e.advance_paid)))}
+      ${row('Travel charges', esc(rupees(e.travel_charges)))}
+      ${row('Balance due', `<strong>${esc(rupees(e.balance_due))}</strong>`)}
+      ${row('Payment', esc(e.payment_status || 'Pending'))}
+
+      ${e.notes ? `<h3>Notes</h3><p class="notes">${esc(e.notes)}</p>` : ''}
+
+      <a class="button edit" href="#/edit/${encodeURIComponent(e.event_id)}">Edit event</a>
+    </article>`;
 }
 
 // ---------- contacts ----------
@@ -192,20 +299,28 @@ function route() {
   const id = param ? decodeURIComponent(param) : '';
   nav.querySelectorAll('a').forEach((a) => {
     const v = view || 'events';
-    a.classList.toggle('active', a.dataset.view === (v === 'event' || v === 'contact' ? `${v}s` : v));
+    const tab = v === 'event' || v === 'edit' ? 'events' : v === 'contact' ? 'contacts' : v;
+    a.classList.toggle('active', a.dataset.view === tab);
   });
   window.scrollTo(0, 0);
 
-  const afterSave = () => {
-    location.hash = '#/events';
+  // After a save, show the event; after a delete, the calendar.
+  const afterSave = (savedId) => {
+    location.hash = savedId ? `#/event/${encodeURIComponent(savedId)}` : '#/events';
     store.sync();
   };
 
   switch (view) {
     case 'add':
-      renderEventForm(main, { eventId: null, role: store.getRole(), onSaved: afterSave });
+      renderEventForm(main, {
+        eventId: null, role: store.getRole(), onSaved: afterSave,
+        defaultDate: /^\d{4}-\d{2}-\d{2}$/.test(id) ? id : '',
+      });
       break;
     case 'event':
+      renderEventDetail(id);
+      break;
+    case 'edit':
       renderEventForm(main, { eventId: id, role: store.getRole(), onSaved: afterSave });
       break;
     case 'contacts':
@@ -224,8 +339,14 @@ function route() {
 
 // List views re-render when a sync lands; forms never do (she may be typing).
 function refreshIfListView() {
-  const view = (location.hash.match(/^#\/([^/]*)/) || [])[1] || 'events';
+  const [, view = 'events', param] = location.hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
   if (view === 'events') renderEvents();
+  else if (view === 'event') {
+    // A tmp- id may just have been numbered: move the URL to the real one.
+    const e = store.getEvent(decodeURIComponent(param));
+    if (e && e.event_id !== decodeURIComponent(param)) history.replaceState(null, '', `#/event/${encodeURIComponent(e.event_id)}`);
+    renderEventDetail(e ? e.event_id : decodeURIComponent(param));
+  }
   else if (view === 'contacts' && !main.querySelector('.search:focus')) renderContacts();
 }
 
