@@ -6,7 +6,8 @@
  * answer one). Parse e.postData.contents; never expect application/json.
  *
  * ops: ping (validate passcode, return role), pull (everything), push
- * (upsert, delete, return everything plus tmp -> real id mapping).
+ * (upsert, delete, return everything plus tmp -> real id mapping), resolve
+ * (turn Google Maps links into "lat,lng" for exact routes).
  */
 function doPost(e) {
   try {
@@ -33,6 +34,8 @@ function doPost(e) {
         return util_json(code_pull(role));
       case 'push':
         return util_json(code_push(req, role));
+      case 'resolve':
+        return util_json({ ok: true, places: geo_resolveAll(req.urls) });
       default:
         return util_error('bad_op', 'Unknown operation: ' + String(req.op));
     }
@@ -45,27 +48,14 @@ function doPost(e) {
 
 function code_readTables(ss) {
   return {
-    events: sheets_readTable(sheets_tab(ss, SHEETS_TAB_EVENTS), EVENTS_COLUMNS),
-    days: sheets_readTable(sheets_tab(ss, SHEETS_TAB_DAYS), DAYS_COLUMNS),
+    events: sheets_readTable(sheets_tab(ss, SHEETS_TAB_EVENTS), SHEETS_SCHEMA['Events']),
     contacts: sheets_readTable(sheets_tab(ss, SHEETS_TAB_CONTACTS), CONTACTS_COLUMNS)
   };
 }
 
 function code_state(tables, tz) {
-  const events = events_toJson(tables.events, tz);
-  const days = days_toJson(tables.days, tz);
-  // Rows added by hand often skip the computed columns: derive them from the
-  // event's days so the app can place the event on the calendar.
-  const byEvent = {};
-  days.forEach(function (d) { (byEvent[d.event_id] = byEvent[d.event_id] || []).push(d.date); });
-  events.forEach(function (e) {
-    const dates = (byEvent[e.event_id] || []).sort();
-    if (!dates.length) return;
-    if (!e.first_date) e.first_date = dates[0];
-    if (!e.last_date) e.last_date = dates[dates.length - 1];
-    if (e.day_count === '') e.day_count = dates.length;
-  });
-  return { events: events, days: days, contacts: contacts_toJson(tables.contacts) };
+  const ev = events_fromTable(tables.events, tz);
+  return { events: ev.events, days: ev.days, contacts: contacts_toJson(tables.contacts) };
 }
 
 /** Runs fn while holding the script lock, always releasing it. */
@@ -97,12 +87,11 @@ function code_push(req, role) {
     const now = new Date();
 
     contacts_apply(tables.contacts, contacts.items);
-    const tmpMap = events_apply(tables, events, role, now, result);
+    const tmpMap = events_apply(tables, events, role, now, result, util_tz());
 
     if (contacts.items.length) sheets_writeTable(tables.contacts);
     if (events.items.length || events.deleted.length) {
       sheets_writeTable(tables.events);
-      sheets_writeTable(tables.days);
     }
     if (Object.keys(result.mapping).length) events_tmpMapSave(tmpMap);
 

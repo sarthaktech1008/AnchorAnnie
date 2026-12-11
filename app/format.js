@@ -62,6 +62,37 @@ export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/**
+ * A Google Maps link (or typed coordinates) -> "lat,lng", or a place name, or ''.
+ * Same rules as geo_fromText() in api/Geo.gs. Share links (maps.app.goo.gl)
+ * give '' here; the endpoint follows them (store.placeForLink).
+ */
+export function placeFromLink(text) {
+  let s = String(text || '').trim();
+  if (!s) return '';
+  try { s = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (err) { /* keep raw */ }
+  const num = '(-?\\d{1,3}\\.\\d+)';
+  const pair = (a, b) => {
+    const x = Number(a); const y = Number(b);
+    return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 90 && Math.abs(y) <= 180 ? `${x},${y}` : '';
+  };
+  let m = new RegExp(`!3d${num}!4d${num}`).exec(s);
+  if (m) return pair(m[1], m[2]);
+  m = new RegExp(`[?&](?:q|query|destination|daddr|ll|center)=${num},\\s*${num}`).exec(s);
+  if (m) return pair(m[1], m[2]);
+  m = new RegExp(`@${num},${num}`).exec(s);
+  if (m) return pair(m[1], m[2]);
+  m = new RegExp(`^${num},\\s*${num}$`).exec(s);
+  if (m) return pair(m[1], m[2]);
+  m = /[?&](?:q|query)=([^&#]+)/.exec(s);
+  if (m && m[1].trim()) return m[1].trim();
+  m = /\/maps\/place\/([^/@?#]+)/.exec(s);
+  if (m && m[1].trim()) return m[1].trim();
+  return '';
+}
+
+export const isCoords = (s) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(s || ''));
+
 /** Google Maps directions; opens the Maps app on Android with distance and drive time. */
 export function mapsDirectionsUrl(origin, destination) {
   return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;

@@ -7,7 +7,7 @@
 //
 // Saves are local and instant. sync() talks to the endpoint in the background.
 
-import { isTmpId } from './format.js';
+import { isTmpId, placeFromLink, isCoords } from './format.js';
 
 // The Apps Script /exec URL of the ONE long-lived deployment. Never create a
 // second deployment: a new one mints a new URL and the app would silently
@@ -19,6 +19,8 @@ const PASSCODE_KEY = 'anchor.passcode';
 const ROLE_KEY = 'anchor.role';
 const STORE_KEY = 'anchor.store.v1';
 const HOME_KEY = 'anchor.home';
+const HOME_LINK_KEY = 'anchor.homeLink';
+const GEO_KEY = 'anchor.geo'; // { mapLink: "lat,lng" | place name | "" } learned from the endpoint
 
 // ---------- session ----------
 
@@ -49,18 +51,69 @@ export function setSession(passcode, role) {
 }
 
 /** Signs this device out. Unsynced changes are kept: the next passcode pushes them. */
-// Home address for "From home" directions. Kept on this phone only (not in the
-// sheet) and kept on sign-out: it belongs to whoever holds the phone.
+// Home for "Route from home": an address and an optional Google Maps link
+// (the link wins: it is the exact spot). Kept on this phone only, not in the
+// sheet, and kept on sign-out: it belongs to whoever holds the phone.
 export const getHome = () => readKey(HOME_KEY);
-export function setHome(address) {
-  const v = String(address || '').trim();
+export const getHomeLink = () => readKey(HOME_LINK_KEY);
+export function setHome(address, link = '') {
+  const pairs = [[HOME_KEY, String(address || '').trim()], [HOME_LINK_KEY, String(link || '').trim()]];
   try {
-    if (v) localStorage.setItem(HOME_KEY, v);
-    else localStorage.removeItem(HOME_KEY);
+    for (const [k, v] of pairs) {
+      if (v) localStorage.setItem(k, v);
+      else localStorage.removeItem(k);
+    }
     return true;
   } catch (err) {
     console.error('Could not save home address', err);
     return false;
+  }
+}
+
+// ---------- map links -> exact places ----------
+
+function geoCache() {
+  try {
+    return JSON.parse(readKey(GEO_KEY) || '{}');
+  } catch (err) {
+    return {};
+  }
+}
+
+/**
+ * The routable place behind a map link: coordinates read from the link itself,
+ * or what the endpoint found by following a share link. '' if not known yet.
+ */
+export function placeForLink(link) {
+  if (!link) return '';
+  const direct = placeFromLink(link);
+  if (isCoords(direct)) return direct;
+  const known = geoCache()[link];
+  return known || direct;
+}
+
+/** Map links whose exact spot is not known yet (share links, mostly). */
+function unresolvedLinks() {
+  const cache = geoCache();
+  const links = [getHomeLink(), ...Object.values(state.days).map((d) => d.map_link)]
+    .filter((l) => l && /^https?:\/\//i.test(l) && !(l in cache) && !isCoords(placeFromLink(l)));
+  return [...new Set(links)].slice(0, 30);
+}
+
+/** Best effort, after a sync: asks the endpoint to read share links. */
+async function resolveLinks() {
+  const urls = unresolvedLinks();
+  if (!urls.length) return;
+  try {
+    const res = await callApi('resolve', { urls });
+    if (!res.ok || !res.places) return;
+    const cache = { ...geoCache(), ...res.places };
+    const keys = Object.keys(cache);
+    const trimmed = Object.fromEntries(keys.slice(Math.max(0, keys.length - 300)).map((k) => [k, cache[k]]));
+    writeKey(GEO_KEY, JSON.stringify(trimmed));
+    emit({});
+  } catch (err) {
+    console.warn('Could not read map links', err);
   }
 }
 
@@ -140,6 +193,36 @@ export function listContacts() {
 
 export function getContact(id) {
   return state.contacts[id] || null;
+}
+
+/** Last 10 digits: "+91 98765 43210" and "098765 43210" are the same phone. */
+export const phoneKey = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+
+export function findContactByPhone(phone) {
+  const k = phoneKey(phone);
+  if (k.length < 6) return null;
+  return listContacts().find((c) => phoneKey(c.phone) === k) || null;
+}
+
+/** Event companies used before, newest first: [{ name, phone }]. */
+export function listCompanies() {
+  const seen = new Map();
+  const events = listEvents().slice().sort((a, b) => String(b.first_date).localeCompare(String(a.first_date)));
+  for (const e of events) {
+    const name = String(e.organizer || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const contact = e.organizer_contact_id ? getContact(e.organizer_contact_id) : null;
+    const phone = e.organizer_phone || (contact && contact.phone) || '';
+    const prev = seen.get(key);
+    if (!prev) seen.set(key, { name, phone });
+    else if (!prev.phone && phone) prev.phone = phone;
+  }
+  for (const c of listContacts()) {
+    const name = String(c.company || '').trim();
+    if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), { name, phone: c.phone || '' });
+  }
+  return [...seen.values()];
 }
 
 export function eventIdExists(id) {
@@ -331,6 +414,7 @@ async function runSync() {
   resetRetry();
   const notices = applyServer(res, sentRevs, deleted);
   emit({ phase: 'idle', message: '', notices: [...status.notices, ...notices] });
+  resolveLinks(); // in the background; never blocks or fails a sync
 }
 
 // ---------- automatic sync: open, online, back to foreground, backoff ----------

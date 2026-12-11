@@ -233,3 +233,24 @@ button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
 /* ----- swipeable month ----- */
 .calendar { overflow: hidden; }
 .cal-grid { touch-action: pan-y; will-change: transform; }
+
+/* ---------- event form sections + bottom Save bar ---------- */
+.form-section { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.form-section:first-of-type { border-top: 0; padding-top: 0; }
+.form-section > h3 { margin: 0 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.form-section > h3 .hint { text-transform: none; letter-spacing: 0; font-size: 0.8rem; }
+.person { position: relative; }
+.person .known { margin: 6px 0 0; color: var(--accent); }
+.find-venue { display: inline-block; margin-top: 8px; font-size: 0.9rem; }
+.find-venue[hidden] { display: none; }
+/* On the form the bottom bar is Cancel / Save, where "+ Add" sits elsewhere. */
+.form-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: grid; grid-template-columns: 1fr 2fr; gap: 10px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.form-bar .save { font-size: 1.05rem; }
+body.in-form .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.event-detail .venue { font-weight: 600; }
+.home-form .field { margin: 0; }

@@ -63,13 +63,15 @@ function partsLabel(e) {
 function eventRow(e) {
   const who = e.organizer || e.client_name;
   const parts = partsLabel(e);
+  const firstPart = store.daysFor(e.event_id)[0];
+  const where = (firstPart && firstPart.location) || e.location || '';
   return `
     <li>
       <a class="event-row ${e._error ? 'has-error' : ''}" href="#/event/${encodeURIComponent(e.event_id)}">
         <span class="when">${esc(dateRange(e.first_date, e.last_date))}${parts ? ` · ${esc(parts)}` : ''}</span>
         <span class="name">${esc(e.event_name || 'Untitled event')}</span>
         ${who ? `<span class="who">${esc(who)}</span>` : ''}
-        ${e.location ? `<span class="where">${esc(e.location)}</span>` : ''}
+        ${where ? `<span class="where">${esc(where)}</span>` : ''}
         <span class="meta">
           <span class="id ${isTmpId(e.event_id) ? 'unnumbered' : ''}">${esc(displayId(e.event_id))}</span>
           <span class="total">${e.total_amount === '' ? '' : esc(rupees(e.total_amount))}</span>
@@ -175,10 +177,25 @@ function personLink(name, phone) {
   return `<a class="tel person" href="${esc(telHref(phone))}">${esc(name)}<br><span class="hint">${esc(phone)}</span></a>`;
 }
 
-function callButton(contactId, role) {
-  const c = contactId ? store.getContact(contactId) : null;
-  if (!c || !c.phone) return '';
-  return `<a class="button call" href="${esc(telHref(c.phone))}">Call ${esc(c.name)} <span class="hint">${esc(role)}</span></a>`;
+function callButton(name, phone, role) {
+  if (!phone) return '';
+  return `<a class="button call" href="${esc(telHref(phone))}">Call ${esc(name || phone)} <span class="hint">${esc(role)}</span></a>`;
+}
+
+/** Client and company as shown on the event page: typed phone first, else the linked contact's. */
+function people(e) {
+  const contactPhone = (id) => (id && store.getContact(id)?.phone) || '';
+  return {
+    client: { name: e.client_name || store.getContact(e.client_contact_id)?.name || '', phone: e.client_phone || contactPhone(e.client_contact_id) },
+    company: { name: e.organizer || '', phone: e.organizer_phone || contactPhone(e.organizer_contact_id) },
+  };
+}
+
+/** Where a part happens: its venue name, and where tapping it goes. */
+function venueOf(d, e) {
+  const name = d.location || e.location || '';
+  const link = d.map_link || (!d.location && e.map_link) || '';
+  return { name, link, href: link || (name ? mapsSearchUrl(name) : '') };
 }
 
 function renderEventDetail(id) {
@@ -188,10 +205,11 @@ function renderEventDetail(id) {
     return;
   }
   const parts = store.daysFor(e.event_id);
-  const contact = e.organizer_contact_id ? store.getContact(e.organizer_contact_id) : null;
-  const calls = [callButton(e.client_contact_id, 'client'),
-    e.organizer_contact_id !== e.client_contact_id ? callButton(e.organizer_contact_id, 'contact') : ''].join('');
+  const { client, company } = people(e);
+  const calls = [callButton(client.name, client.phone, 'client'),
+    company.phone && company.phone !== client.phone ? callButton(company.name, company.phone, 'company') : ''].join('');
   const row = (label, value) => (value ? `<div class="kv"><span>${esc(label)}</span><span>${value}</span></div>` : '');
+  const anyVenue = parts.some((d) => venueOf(d, e).name || venueOf(d, e).link);
 
   main.innerHTML = `
     <a class="back" href="#/events">‹ Events</a>
@@ -202,27 +220,21 @@ function renderEventDetail(id) {
       ${e._error ? `<p class="error">Not synced: ${esc(e._error)}</p>` : ''}
       ${calls ? `<div class="calls">${calls}</div>` : ''}
 
-      <h3>Schedule</h3>
+      <h3>Event</h3>
       <ul class="parts">${parts.map((d) => {
-        const venue = d.location || e.location;
+        const v = venueOf(d, e);
         return `<li>
-          <strong>${esc(d.day_name || e.event_name || 'Event')}</strong>
+          <strong>${esc(d.day_name ? `${e.event_name} - ${d.day_name}` : e.event_name || 'Event')}</strong>
           <span>${esc(dateRange(d.date, d.date))} · ${d.start_time ? esc(time12(d.start_time) + (d.end_time ? ` – ${time12(d.end_time)}` : '')) : 'All day'}</span>
-          ${venue ? `<a href="${esc(mapsSearchUrl(venue))}" target="_blank" rel="noopener">${esc(venue)}</a>
-          ${fromHomeButton(venue)}` : ''}
+          ${v.href ? `<a class="venue" href="${esc(v.href)}" target="_blank" rel="noopener">${esc(v.name || 'Open in Google Maps')}</a>` : ''}
+          ${v.name || v.link ? fromHomeButton(v) : ''}
         </li>`;
       }).join('')}</ul>
-      ${!parts.length && e.location ? fromHomeButton(e.location) : ''}
-      ${parts.some((d) => d.location || e.location) || e.location ? homeLine() : ''}
+      ${anyVenue ? homeLine() : ''}
 
-      <h3>Booking</h3>
-      ${row('Event by', esc(e.organizer) || '<span class="hint">Direct booking</span>')}
-      ${row('Contact', contact ? personLink(contact.name, contact.phone) : '')}
-      ${(() => {
-        const cl = e.client_contact_id ? store.getContact(e.client_contact_id) : null;
-        return row('Client', cl ? personLink(e.client_name || cl.name, cl.phone) : esc(e.client_name));
-      })()}
-      ${row('Location', e.location ? `<a href="${esc(e.map_link || mapsSearchUrl(e.location))}" target="_blank" rel="noopener">${esc(e.location)}</a>` : '')}
+      <h3>Event by</h3>
+      ${row('Client', client.name || client.phone ? personLink(client.name || client.phone, client.phone) : '<span class="hint">Not entered</span>')}
+      ${company.name || company.phone ? row('Event company', personLink(company.name || company.phone, company.phone)) : row('Event company', '<span class="hint">Direct booking</span>')}
 
       <h3>Money</h3>
       ${row('Total', esc(rupees(e.total_amount)))}
@@ -240,25 +252,38 @@ function renderEventDetail(id) {
 
 // ---------- home -> venue directions ----------
 
-function fromHomeButton(venue) {
-  const home = store.getHome();
-  return home
-    ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(home, venue))}" target="_blank" rel="noopener">Route from home</a>`
-    : `<button type="button" class="secondary route set-home">Route from home</button>`;
+/** The exact place for a route: map link (read for its pin) beats typed text. */
+function homePlace() {
+  return store.placeForLink(store.getHomeLink()) || store.getHome();
+}
+
+function fromHomeButton(v) {
+  const origin = homePlace();
+  const destination = store.placeForLink(v.link) || v.name;
+  if (!destination) return '';
+  return origin
+    ? `<a class="button secondary route" href="${esc(mapsDirectionsUrl(origin, destination))}" target="_blank" rel="noopener">Route from home</a>`
+    : '<button type="button" class="secondary route set-home">Route from home</button>';
 }
 
 function homeLine() {
   const home = store.getHome();
+  const link = store.getHomeLink();
+  const label = home || (link ? 'pinned on Google Maps' : '');
   return `<div class="home-line">
-      ${home
-        ? `<span class="hint">Home: ${esc(home)}</span> <button type="button" class="link set-home">Change</button>`
-        : '<span class="hint">Set your home address once to get routes and distance.</span> <button type="button" class="link set-home">Set home</button>'}
+      ${label
+        ? `<span class="hint">Home: ${esc(label)}${home && link ? ' · pinned' : ''}</span> <button type="button" class="link set-home">Change</button>`
+        : '<span class="hint">Set your home once to get routes and distance.</span> <button type="button" class="link set-home">Set home</button>'}
     </div>
-    <form class="home-form" hidden>
-      <label>Home address
+    <form class="home-form" hidden novalidate>
+      <label class="field">Home address
         <input name="home" type="text" autocomplete="street-address" placeholder="e.g. Plot 12, Saheed Nagar, Bhubaneswar" value="${esc(home)}">
       </label>
-      <p class="hint">Saved on this phone only. Leave empty and save to remove it.</p>
+      <label class="field">Google Maps link <span class="hint">optional; the exact spot. In Google Maps, long-press your home, tap Share, copy the link.</span>
+        <input name="home_link" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${esc(link)}">
+      </label>
+      <p class="hint">Saved on this phone only.</p>
+      <p class="error" role="alert" hidden></p>
       <div class="row">
         <button type="submit">Save home</button>
         <button type="button" class="secondary cancel-home">Cancel</button>
@@ -277,11 +302,20 @@ function wireHome(redraw) {
   form.querySelector('.cancel-home').addEventListener('click', () => { form.hidden = true; });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
-    if (!store.setHome(form.elements.home.value)) {
-      alert('Could not save the home address on this phone.');
+    const err = form.querySelector('.error');
+    const link = form.elements.home_link.value.trim();
+    if (link && !/^https?:\/\//i.test(link)) {
+      err.textContent = 'The Google Maps link should start with https://';
+      err.hidden = false;
+      return;
+    }
+    if (!store.setHome(form.elements.home.value, link)) {
+      err.textContent = 'Could not save the home address on this phone.';
+      err.hidden = false;
       return;
     }
     redraw();
+    if (link) store.sync(); // lets the endpoint read a share link's exact spot
   });
 }
 
@@ -389,8 +423,12 @@ function route() {
     renderPasscode();
     return;
   }
-  nav.hidden = false;
   const [, view, param] = location.hash.match(/^#\/([^/]*)\/?(.*)$/) || [];
+  // On the add/edit form the bottom bar is the form's own Cancel / Save, so
+  // "+ Add" is never mistaken for Save.
+  const inForm = view === 'add' || view === 'edit';
+  nav.hidden = inForm;
+  document.body.classList.toggle('in-form', inForm);
   const id = param ? decodeURIComponent(param) : '';
   nav.querySelectorAll('a').forEach((a) => {
     const v = view || 'events';
@@ -408,7 +446,7 @@ function route() {
   switch (view) {
     case 'add':
       renderEventForm(main, {
-        eventId: null, role: store.getRole(), onSaved: afterSave,
+        eventId: null, role: store.getRole(), onSaved: afterSave, onCancel: () => { location.hash = "#/events"; },
         defaultDate: /^\d{4}-\d{2}-\d{2}$/.test(id) ? id : '',
       });
       break;
@@ -416,7 +454,10 @@ function route() {
       renderEventDetail(id);
       break;
     case 'edit':
-      renderEventForm(main, { eventId: id, role: store.getRole(), onSaved: afterSave });
+      renderEventForm(main, {
+        eventId: id, role: store.getRole(), onSaved: afterSave,
+        onCancel: () => { location.hash = `#/event/${encodeURIComponent(id)}`; },
+      });
       break;
     case 'contacts':
       renderContacts();

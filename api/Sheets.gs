@@ -5,22 +5,25 @@
  */
 
 const SHEETS_TAB_EVENTS = 'Events';
-const SHEETS_TAB_DAYS = 'Event Days';
 const SHEETS_TAB_CONTACTS = 'Contacts';
 
-/** Header names per tab, in the order a fresh sheet gets them. */
+/**
+ * Header names per tab, in the order a fresh sheet gets them.
+ *
+ * Events has ONE ROW PER PART: a wedding with a Haldi and a Sangeet is two
+ * rows sharing one event_id, named "Shaswat - Haldi" and "Shaswat - Sangeet".
+ * Booking-level columns (client, company, money, payment, notes, audit) are
+ * filled on the event's FIRST row only, so summing total_amount stays right.
+ */
 const SHEETS_SCHEMA = {
   'Events': [
-    'event_id', 'event_name', 'organizer', 'organizer_contact_id',
-    'client_name', 'client_contact_id', 'location', 'map_link',
-    'first_date', 'last_date', 'day_count',
-    'advance_paid', 'travel_charges', 'total_amount', 'balance_due',
+    'event_id', 'event_name', 'when', 'date', 'start_time', 'end_time',
+    'venue', 'map_link',
+    'client_name', 'client_phone', 'company', 'company_phone',
+    'total_amount', 'advance_paid', 'travel_charges', 'balance_due',
     'payment_status', 'notes',
+    'part_id', 'client_contact_id', 'company_contact_id',
     'created_at', 'created_by', 'updated_at', 'updated_by'
-  ],
-  'Event Days': [
-    'day_id', 'event_id', 'day_number', 'day_name', 'date',
-    'all_day', 'start_time', 'end_time', 'location'
   ],
   'Contacts': [
     'contact_id', 'name', 'phone', 'email', 'company', 'notes'
@@ -35,12 +38,11 @@ const SHEETS_SCHEMA = {
 const SHEETS_FORMATS = {
   // Every text column. Plain text also stops "1/2" becoming a date and a
   // leading "=" becoming a formula.
-  '@': ['event_id', 'day_id', 'contact_id', 'organizer_contact_id',
-        'client_contact_id', 'phone', 'start_time', 'end_time',
-        'event_name', 'organizer', 'client_name', 'location', 'map_link',
-        'payment_status', 'notes', 'created_by', 'updated_by',
-        'day_name', 'name', 'email', 'company'],
-  'yyyy-mm-dd': ['first_date', 'last_date', 'date'],
+  '@': ['event_id', 'part_id', 'contact_id', 'client_contact_id', 'company_contact_id',
+        'phone', 'client_phone', 'company_phone', 'start_time', 'end_time',
+        'event_name', 'when', 'venue', 'map_link', 'client_name', 'company',
+        'payment_status', 'notes', 'created_by', 'updated_by', 'name', 'email'],
+  'yyyy-mm-dd': ['date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],
   '#,##0': ['advance_paid', 'travel_charges', 'total_amount', 'balance_due']
 };

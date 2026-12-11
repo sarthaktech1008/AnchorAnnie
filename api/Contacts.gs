@@ -63,3 +63,13 @@ function contacts_toJson(table) {
   });
   return out;
 }
+
+/** { contact_id: phone } for filling phone columns on event rows. */
+function contacts_phoneIndex(table) {
+  const out = {};
+  table.rows.forEach(function (row) {
+    const id = String(sheets_get(table, row, 'contact_id')).trim();
+    if (id) out[id] = String(sheets_get(table, row, 'phone')).trim();
+  });
+  return out;
+}
