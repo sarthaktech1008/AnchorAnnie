@@ -108,7 +108,8 @@ export function renderEventForm(root, { eventId, role, onSaved, defaultDate = ''
   const addDayRow = (d = {}) => {
     const row = document.createElement('div');
     row.className = 'day';
-    row.dataset.dayId = d.day_id || store.newShortId();
+    // Days typed into the sheet by hand may lack a proper id: give them one.
+    row.dataset.dayId = /^[0-9a-f]{8}$/.test(d.day_id || '') ? d.day_id : store.newShortId();
     row.innerHTML = `
       <div class="day-head"><span class="day-label"></span>
         <button type="button" class="link remove-day">Remove</button></div>

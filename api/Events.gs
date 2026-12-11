@@ -292,11 +292,13 @@ function events_toJson(table, tz) {
 
 function days_toJson(table, tz) {
   const out = [];
-  table.rows.forEach(function (row) {
+  table.rows.forEach(function (row, i) {
     const get = function (name) { return sheets_get(table, row, name); };
-    const id = String(get('day_id')).trim();
     const eventId = String(get('event_id')).trim();
-    if (!id || !eventId) return;
+    if (!eventId || !util_isoDate(get('date'), tz)) return;
+    // A row typed by hand may have no day_id. Give it a display-only id; the
+    // app replaces it with a real one the first time the event is edited.
+    const id = String(get('day_id')).trim() || ('sheet-' + (i + 2));
     const allDay = get('all_day');
     out.push({
       day_id: id,

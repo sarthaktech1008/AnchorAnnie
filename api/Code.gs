@@ -52,11 +52,20 @@ function code_readTables(ss) {
 }
 
 function code_state(tables, tz) {
-  return {
-    events: events_toJson(tables.events, tz),
-    days: days_toJson(tables.days, tz),
-    contacts: contacts_toJson(tables.contacts)
-  };
+  const events = events_toJson(tables.events, tz);
+  const days = days_toJson(tables.days, tz);
+  // Rows added by hand often skip the computed columns: derive them from the
+  // event's days so the app can place the event on the calendar.
+  const byEvent = {};
+  days.forEach(function (d) { (byEvent[d.event_id] = byEvent[d.event_id] || []).push(d.date); });
+  events.forEach(function (e) {
+    const dates = (byEvent[e.event_id] || []).sort();
+    if (!dates.length) return;
+    if (!e.first_date) e.first_date = dates[0];
+    if (!e.last_date) e.last_date = dates[dates.length - 1];
+    if (e.day_count === '') e.day_count = dates.length;
+  });
+  return { events: events, days: days, contacts: contacts_toJson(tables.contacts) };
 }
 
 /** Runs fn while holding the script lock, always releasing it. */

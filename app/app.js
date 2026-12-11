@@ -99,6 +99,14 @@ function partsByDate() {
       });
     }
   }
+  // An event typed into the sheet with no Event Days row still gets a pill.
+  for (const e of store.listEvents()) {
+    if (!e.first_date || store.daysFor(e.event_id).length) continue;
+    (out[e.first_date] = out[e.first_date] || []).push({
+      label: e.event_name || 'Untitled', eventName: e.event_name, partName: '', eventId: e.event_id,
+      time: '', endTime: '', venue: e.location, unsynced: isTmpId(e.event_id),
+    });
+  }
   for (const list of Object.values(out)) list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   return out;
 }
