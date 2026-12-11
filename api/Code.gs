@@ -99,9 +99,9 @@ function code_push(req, role) {
     if (events.items.length || events.deleted.length) {
       sheets_writeTable(tables.events);
     }
-    if (tables.venues && venues_apply(tables.venues, venues.concat(venues_fromEvents(events)))) {
-      sheets_writeTable(tables.venues);
-    }
+    const editedVenues = venues_edit(tables.venues, venues);
+    const addedVenues = venues_apply(tables.venues, venues_fromEvents(events));
+    if (editedVenues || addedVenues) sheets_writeTable(tables.venues);
     if (Object.keys(result.mapping).length) events_tmpMapSave(tmpMap);
 
     return Object.assign({ ok: true, role: role }, code_state(tables, util_tz()), result);

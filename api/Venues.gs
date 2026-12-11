@@ -4,9 +4,10 @@
  *
  * - The tab is created automatically the first time the endpoint runs.
  * - Rows are matched by venue name, case and spacing ignored.
- * - A venue used in a saved event is added if it is new.
- * - A link is only ever written into a BLANK map_link cell, so a link
- *   checked by hand in the sheet is never overwritten by the app.
+ * - Edits from the app's Venues page replace that row's values (last write
+ *   wins, like contacts); "was" carries the old name when it is renamed.
+ * - A venue used in a saved event is added if it is new, and only ever fills
+ *   a BLANK map_link, so a link checked by hand is never overwritten by it.
  */
 
 const SHEETS_TAB_VENUES = 'Venues';
@@ -27,16 +28,43 @@ function venues_read(ss) {
   return sheets_readTable(sheet, ['venue', 'map_link']);
 }
 
-/** Pushed venues: [{ venue, map_link, notes }], invalid ones dropped. */
+/** Pushed venue edits: [{ venue, map_link, notes, was }], invalid ones dropped. */
 function venues_parse(list) {
   const out = [];
   (Array.isArray(list) ? list : []).slice(0, 500).forEach(function (v) {
     const venue = util_text(v && v.venue, 300);
     const link = events_mapLink(v && v.map_link);
     if (!venue || link === null) return;
-    out.push({ venue: venue, map_link: link, notes: util_text(v.notes, 2000) });
+    out.push({ venue: venue, map_link: link, notes: util_text(v.notes, 2000), was: util_text(v.was, 300) });
   });
   return out;
+}
+
+/** Applies Venues-page edits: overwrite (or rename) the matching row, else add. */
+function venues_edit(table, items) {
+  let changed = false;
+  items.forEach(function (v) {
+    const find = function (name) {
+      const key = venues_key(name);
+      if (!key) return -1;
+      for (let i = 0; i < table.rows.length; i++) {
+        if (venues_key(sheets_get(table, table.rows[i], 'venue')) === key) return i;
+      }
+      return -1;
+    };
+    let i = v.was ? find(v.was) : -1;
+    if (i < 0) i = find(v.venue);
+    let row;
+    if (i < 0) {
+      row = sheets_blankRow(table);
+      table.rows.push(row);
+    } else {
+      row = table.rows[i];
+    }
+    VENUES_COLUMNS.forEach(function (name) { sheets_set(table, row, name, v[name] || ''); });
+    changed = true;
+  });
+  return changed;
 }
 
 /** Venues from the parts of pushed events. */
@@ -88,7 +116,11 @@ function venues_toJson(table) {
   table.rows.forEach(function (row) {
     const venue = String(sheets_get(table, row, 'venue')).trim();
     if (!venue) return;
-    out.push({ venue: venue, map_link: String(sheets_get(table, row, 'map_link')).trim() });
+    out.push({
+      venue: venue,
+      map_link: String(sheets_get(table, row, 'map_link')).trim(),
+      notes: String(sheets_get(table, row, 'notes') === undefined ? '' : sheets_get(table, row, 'notes')).trim()
+    });
   });
   return out;
 }

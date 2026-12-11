@@ -296,6 +296,8 @@ button.danger.small { min-height: 38px; padding: 0 14px; font-size: 0.9rem; }
 .form-section h3 .from-phone { float: right; font-size: 0.85rem; min-height: 32px; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .page-head .secondary { width: auto; min-height: 40px; padding: 0 14px; }
+.page-head a.button { display: inline-flex; align-items: center; text-decoration: none; }
+.venue-form .find-on-maps { display: inline-block; margin: -4px 0 14px; }
 .person .known { margin: 6px 0 0; color: var(--accent); }
 .find-venue { display: inline-block; margin-top: 8px; font-size: 0.9rem; }
 .find-venue[hidden] { display: none; }

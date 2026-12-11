@@ -500,6 +500,111 @@ function renderContact(id, editing = false) {
   });
 }
 
+// ---------- venues (the sheet's Venues tab) ----------
+
+const venueHref = (name) => `#/venue/${encodeURIComponent(name)}`;
+
+function renderVenues() {
+  main.innerHTML = `
+    <div class="page-head">
+      <h2>Venues</h2>
+      <a class="button secondary" href="#/venues/new">+ New venue</a>
+    </div>
+    <input class="search" type="search" placeholder="Search venues" autocomplete="off">
+    <ul class="contacts venues"></ul>`;
+  const input = main.querySelector('.search');
+  const list = main.querySelector('.venues');
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    const items = store.listSheetVenues().filter((v) =>
+      !q || [v.venue, v.notes].some((x) => String(x || '').toLowerCase().includes(q)));
+    list.innerHTML = items.length
+      ? items.map((v) => `
+          <li class="contact-item">
+            <a class="contact-row" href="${esc(venueHref(v.venue))}">
+              <span class="name">${esc(v.venue)}</span>
+              <span class="hint">${v.map_link ? 'On Maps' : 'No Maps link yet'}</span>
+            </a>
+            ${v.map_link ? `<a class="button call-sm" href="${esc(v.map_link)}" target="_blank" rel="noopener" aria-label="Open ${esc(v.venue)} in Maps">Map</a>` : ''}
+          </li>`).join('')
+      : `<p class="empty">${q ? 'No match.' : 'No venues yet. Venues you use in events are added here.'}</p>`;
+  };
+  input.addEventListener('input', draw);
+  draw();
+}
+
+function renderVenue(name, editing = false) {
+  const isNew = name === '';
+  const v = isNew ? { venue: '', map_link: '', notes: '' } : store.getVenue(name);
+  if (!v) {
+    main.innerHTML = '<p class="empty">Venue not found. <a href="#/venues">Back</a></p>';
+    return;
+  }
+
+  if (!editing && !isNew) {
+    const days = store.daysAtVenue(v.venue);
+    const rows = days.map((d) => {
+      const e = store.getEvent(d.event_id);
+      if (!e) return '';
+      return `<li><a class="event-row" href="#/event/${encodeURIComponent(e.event_id)}">
+        <span class="name">${esc(d.day_name || store.titleFor(e))}${e.client_name ? ` · ${esc(e.client_name)}` : ''}</span>
+        <span class="hint">${esc(dateRange(d.date))}</span></a></li>`;
+    }).join('');
+    main.innerHTML = `
+      <a class="back" href="#/venues">‹ Venues</a>
+      <article class="event-detail">
+        <h2 class="title">${esc(v.venue)}</h2>
+        <div class="calls">
+          <a class="button" href="${esc(v.map_link || mapsSearchUrl(v.venue))}" target="_blank" rel="noopener">${v.map_link ? 'Open in Maps' : 'Search on Maps'}</a>
+          ${fromHomeButton({ name: v.venue, link: v.map_link })}
+        </div>
+        ${v.map_link ? '' : '<p class="hint">No Maps link yet. Edit to add one.</p>'}
+        ${v.notes ? `<h3>Notes</h3><p class="notes">${esc(v.notes)}</p>` : ''}
+        <button type="button" class="secondary edit-venue">Edit venue</button>
+      </article>
+      <section>
+        <h2>Events here</h2>
+        ${rows ? `<ul class="events">${rows}</ul>` : '<p class="empty">No events at this venue yet.</p>'}
+      </section>`;
+    main.querySelector('.edit-venue').addEventListener('click', () => renderVenue(v.venue, true));
+    return;
+  }
+
+  main.innerHTML = `
+    <a class="back" href="${isNew ? '#/venues' : esc(venueHref(v.venue))}">‹ ${isNew ? 'Venues' : esc(v.venue)}</a>
+    <form class="contact-form venue-form" novalidate>
+      <h2>${isNew ? 'New venue' : 'Edit venue'}</h2>
+      <label class="field">Name <input name="venue" required value="${esc(v.venue)}" autocomplete="off"></label>
+      <label class="field">Google Maps link <span class="hint">paste from Maps › Share</span>
+        <input name="map_link" type="url" inputmode="url" value="${esc(v.map_link)}" placeholder="https://maps.app.goo.gl/..." autocomplete="off">
+      </label>
+      <a class="link find-on-maps" href="#" target="_blank" rel="noopener">Find this venue on Google Maps</a>
+      <label class="field">Notes <textarea name="notes" rows="2">${esc(v.notes)}</textarea></label>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions"><button type="submit">Save venue</button></div>
+    </form>`;
+  const form = main.querySelector('form');
+  const nameIn = form.querySelector('[name=venue]');
+  const find = form.querySelector('.find-on-maps');
+  const updateFind = () => { find.href = mapsSearchUrl(nameIn.value.trim() || 'venue'); };
+  nameIn.addEventListener('input', updateFind);
+  updateFind();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = (n) => form.querySelector(`[name=${n}]`).value.trim();
+    const err = form.querySelector('.error');
+    const res = store.saveVenue({ was: isNew ? '' : v.venue, venue: val('venue'), map_link: val('map_link'), notes: val('notes') });
+    if (!res.ok) {
+      err.textContent = res.error;
+      err.hidden = false;
+      return;
+    }
+    store.sync();
+    if (location.hash === venueHref(res.venue)) renderVenue(res.venue);
+    else location.hash = venueHref(res.venue);
+  });
+}
+
 // ---------- router ----------
 
 function route() {
@@ -516,7 +621,7 @@ function route() {
   document.body.classList.toggle('in-form', inForm);
   const id = param ? decodeURIComponent(param) : '';
   const v = view || 'events';
-  const tab = v === 'event' || v === 'edit' ? 'events' : v === 'contact' ? 'contacts' : v;
+  const tab = v === 'event' || v === 'edit' ? 'events' : v === 'contact' ? 'contacts' : v === 'venue' ? 'venues' : v;
   document.querySelectorAll('#nav a, #drawer a').forEach((a) => {
     a.classList.toggle('active', a.dataset.view === tab);
   });
@@ -558,6 +663,13 @@ function route() {
     case 'contact':
       renderContact(id);
       break;
+    case 'venues':
+      if (id === 'new') renderVenue('', true);
+      else renderVenues();
+      break;
+    case 'venue':
+      renderVenue(id);
+      break;
     default:
       if (location.hash !== '#/events') {
         history.replaceState(null, '', '#/events');
@@ -579,6 +691,8 @@ function refreshIfListView() {
     renderEventDetail(e ? e.event_id : decodeURIComponent(param));
   }
   else if (view === 'contacts' && !main.querySelector('.search:focus')) renderContacts();
+  else if (view === 'venues' && !param && !main.querySelector('.search:focus')) renderVenues();
+  else if (view === 'venue' && !main.querySelector('form')) renderVenue(decodeURIComponent(param));
 }
 
 // ---------- side menu ----------

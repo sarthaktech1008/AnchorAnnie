@@ -103,7 +103,7 @@ export function linkStatus(link) {
 /** Map links whose exact spot is not known yet (share links, mostly). */
 function unresolvedLinks() {
   const cache = geoCache();
-  const links = [getHomeLink(), ...Object.values(state.days).map((d) => d.map_link)]
+  const links = [getHomeLink(), ...Object.values(state.days).map((d) => d.map_link), ...(state.venues || []).map((v) => v.map_link)]
     .filter((l) => l && /^https?:\/\//i.test(l) && !(l in cache) && !placeFromLink(l));
   return [...new Set(links)].slice(0, 30);
 }
@@ -137,7 +137,7 @@ export function clearSession() {
 // ---------- the store ----------
 
 function emptyState() {
-  return { events: {}, days: {}, contacts: {}, venues: [], deleted: [], aliases: {}, syncedAt: null };
+  return { events: {}, days: {}, contacts: {}, venues: [], venueEdits: [], deleted: [], aliases: {}, syncedAt: null };
 }
 
 function loadState() {
@@ -269,7 +269,52 @@ export function eventIdExists(id) {
 
 export function pendingCount() {
   const dirty = (o) => Object.values(o).filter((x) => x._dirty).length;
-  return dirty(state.events) + dirty(state.contacts) + state.deleted.length;
+  return dirty(state.events) + dirty(state.contacts) + state.deleted.length + (state.venueEdits || []).length;
+}
+
+// ---------- venues (the sheet's Venues tab) ----------
+
+const venueKey = (n) => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Applies one Venues-page edit to a venues array (same rule as the server). */
+function applyVenueEdit(list, edit) {
+  const out = list.slice();
+  let i = edit.was ? out.findIndex((v) => venueKey(v.venue) === venueKey(edit.was)) : -1;
+  if (i < 0) i = out.findIndex((v) => venueKey(v.venue) === venueKey(edit.venue));
+  const row = { venue: edit.venue, map_link: edit.map_link || '', notes: edit.notes || '' };
+  if (i < 0) out.push(row); else out[i] = row;
+  return out;
+}
+
+/** The sheet's venues, A to Z: [{ venue, map_link, notes }]. */
+export function listSheetVenues() {
+  return (state.venues || []).slice().sort((a, b) => a.venue.localeCompare(b.venue, undefined, { sensitivity: 'base' }));
+}
+
+export function getVenue(name) {
+  return (state.venues || []).find((v) => venueKey(v.venue) === venueKey(name)) || null;
+}
+
+/** Parts held at a venue (by name), newest first. */
+export function daysAtVenue(name) {
+  return Object.values(state.days).filter((d) => venueKey(d.location) === venueKey(name))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+/** Saves a venue (new, edited or renamed: pass was = its old name). Syncs later. */
+export function saveVenue({ was = '', venue, map_link = '', notes = '' }) {
+  const edit = { was: String(was).trim(), venue: String(venue).trim(), map_link: String(map_link).trim(), notes: String(notes).trim() };
+  if (!edit.venue) return { ok: false, error: 'A venue needs a name.' };
+  if (edit.map_link && !/^https?:\/\//i.test(edit.map_link)) return { ok: false, error: 'The map link must start with https://' };
+  const clash = getVenue(edit.venue);
+  if (clash && venueKey(edit.venue) !== venueKey(edit.was) && edit.was) {
+    return { ok: false, error: `There is already a venue called "${clash.venue}".` };
+  }
+  const next = clone(state);
+  next.venueEdits = [...(next.venueEdits || []), edit];
+  next.venues = applyVenueEdit(next.venues || [], edit);
+  if (!commit(next)) return { ok: false, error: 'Could not save on this phone.' };
+  return { ok: true, venue: edit.venue };
 }
 
 // ---------- writes (local, instant) ----------
@@ -417,13 +462,14 @@ async function runSync() {
   const events = Object.values(state.events).filter((e) => e._dirty);
   const contacts = Object.values(state.contacts).filter((c) => c._dirty);
   const deleted = [...state.deleted];
+  const venueEdits = [...(state.venueEdits || [])];
   const sentRevs = {};
   events.forEach((e) => { sentRevs[`e:${e.event_id}`] = e._rev; });
   contacts.forEach((c) => { sentRevs[`c:${c.contact_id}`] = c._rev; });
 
   let res;
   try {
-    if (!events.length && !contacts.length && !deleted.length) {
+    if (!events.length && !contacts.length && !deleted.length && !venueEdits.length) {
       res = await callApi('pull');
     } else {
       const strip = ({ _dirty, _rev, _error, ...rest }) => rest;
@@ -431,6 +477,7 @@ async function runSync() {
         events: events.map(strip),
         days: events.flatMap((e) => daysFor(e.event_id)),
         contacts: contacts.map(strip),
+        venues: venueEdits,
         deleted: { events: deleted },
       });
     }
@@ -450,7 +497,7 @@ async function runSync() {
   }
 
   resetRetry();
-  const notices = applyServer(res, sentRevs, deleted);
+  const notices = applyServer(res, sentRevs, deleted, venueEdits.length);
   emit({ phase: 'idle', message: '', notices: [...status.notices, ...notices] });
   resolveLinks(); // in the background; never blocks or fails a sync
 }
@@ -512,7 +559,7 @@ export function startAutoSync() {
  * local that the server hasn't got yet: edits made while the request was in
  * flight, and new events still waiting for a number.
  */
-function applyServer(res, sentRevs, sentDeleted) {
+function applyServer(res, sentRevs, sentDeleted, sentVenueEdits = 0) {
   const next = clone(state);
   const notices = [];
   const mapping = res.mapping || {};
@@ -574,7 +621,9 @@ function applyServer(res, sentRevs, sentDeleted) {
   next.events = events;
   next.days = days;
   next.contacts = contacts;
-  if (Array.isArray(res.venues)) next.venues = res.venues;
+  // Venue edits sent are now in the sheet; ones made while in flight still apply.
+  next.venueEdits = (next.venueEdits || []).slice(sentVenueEdits);
+  if (Array.isArray(res.venues)) next.venues = next.venueEdits.reduce(applyVenueEdit, res.venues);
   next.deleted = stillDeleted;
   next.syncedAt = new Date().toISOString();
 
