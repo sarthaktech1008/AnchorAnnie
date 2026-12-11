@@ -137,7 +137,7 @@ export function clearSession() {
 // ---------- the store ----------
 
 function emptyState() {
-  return { events: {}, days: {}, contacts: {}, deleted: [], aliases: {}, syncedAt: null };
+  return { events: {}, days: {}, contacts: {}, venues: [], deleted: [], aliases: {}, syncedAt: null };
 }
 
 function loadState() {
@@ -223,19 +223,23 @@ export function findContactByPhone(phone) {
   return listContacts().find((c) => phoneKey(c.phone) === k) || null;
 }
 
-/** Venues used before, newest first: [{ name, link }]; a version with a map link wins. */
+/**
+ * Venues for the form's search: [{ name, link }], A to Z. The sheet's Venues
+ * tab plus any venue typed into an event. A link from the Venues tab (checked
+ * by hand) wins over one typed into an event.
+ */
 export function listVenues() {
   const seen = new Map();
-  const days = Object.values(state.days).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  for (const d of days) {
-    const name = String(d.location || '').trim();
-    if (!name) continue;
-    const key = name.toLowerCase();
-    const prev = seen.get(key);
-    if (!prev) seen.set(key, { name, link: d.map_link || '' });
-    else if (!prev.link && d.map_link) prev.link = d.map_link;
-  }
-  return [...seen.values()];
+  const add = (raw, link, wins) => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    const prev = seen.get(name.toLowerCase());
+    if (!prev) seen.set(name.toLowerCase(), { name, link: link || '' });
+    else if (link && (wins || !prev.link)) prev.link = link;
+  };
+  for (const d of Object.values(state.days)) add(d.location, d.map_link, false);
+  for (const v of state.venues || []) add(v.venue, v.map_link, true);
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
 /** Event companies used before, newest first: [{ name, phone }]. */
@@ -570,6 +574,7 @@ function applyServer(res, sentRevs, sentDeleted) {
   next.events = events;
   next.days = days;
   next.contacts = contacts;
+  if (Array.isArray(res.venues)) next.venues = res.venues;
   next.deleted = stillDeleted;
   next.syncedAt = new Date().toISOString();
 

@@ -2,7 +2,7 @@
  * setupProject(): run from the editor. Safe to run any number of times.
  *
  * - Creates "Anchor Bookings DB" once, and reuses it after that via SHEET_ID.
- * - Ensures the Events and Contacts tabs exist, never duplicating.
+ * - Ensures the Events, Contacts and Venues tabs exist, never duplicating.
  * - Removes columns the app no longer uses (SETUP_RETIRED), but only when
  *   they are completely empty; a retired column holding data is left alone.
  * - Writes missing headers to the right of existing ones. It never reorders

@@ -49,13 +49,18 @@ function doPost(e) {
 function code_readTables(ss) {
   return {
     events: sheets_readTable(sheets_tab(ss, SHEETS_TAB_EVENTS), SHEETS_SCHEMA['Events']),
-    contacts: sheets_readTable(sheets_tab(ss, SHEETS_TAB_CONTACTS), CONTACTS_COLUMNS)
+    contacts: sheets_readTable(sheets_tab(ss, SHEETS_TAB_CONTACTS), CONTACTS_COLUMNS),
+    venues: venues_read(ss)
   };
 }
 
 function code_state(tables, tz) {
   const ev = events_fromTable(tables.events, tz);
-  return { events: ev.events, days: ev.days, contacts: contacts_toJson(tables.contacts) };
+  return {
+    events: ev.events, days: ev.days,
+    contacts: contacts_toJson(tables.contacts),
+    venues: venues_toJson(tables.venues)
+  };
 }
 
 /** Runs fn while holding the script lock, always releasing it. */
@@ -80,6 +85,7 @@ function code_push(req, role) {
   // Validate (and refuse owner-only actions) before taking the lock.
   const contacts = contacts_parse(req.contacts);
   const events = events_parse(req, role);
+  const venues = venues_parse(req.venues);
 
   return code_withLock(function () {
     const tables = code_readTables(sheets_open());
@@ -92,6 +98,9 @@ function code_push(req, role) {
     if (contacts.items.length) sheets_writeTable(tables.contacts);
     if (events.items.length || events.deleted.length) {
       sheets_writeTable(tables.events);
+    }
+    if (tables.venues && venues_apply(tables.venues, venues.concat(venues_fromEvents(events)))) {
+      sheets_writeTable(tables.venues);
     }
     if (Object.keys(result.mapping).length) events_tmpMapSave(tmpMap);
 

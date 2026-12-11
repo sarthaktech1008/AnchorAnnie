@@ -28,7 +28,8 @@ const SHEETS_SCHEMA = {
   ],
   'Contacts': [
     'contact_id', 'name', 'phone', 'email', 'company', 'notes'
-  ]
+  ],
+  'Venues': ['venue', 'map_link', 'notes']
 };
 
 /**

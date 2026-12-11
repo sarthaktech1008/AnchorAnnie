@@ -15,12 +15,11 @@
   <header class="app-header">
     <h1>AS Bookings</h1>
     <button id="sync-status" type="button" class="sync" aria-live="polite"></button>
-    <button id="role" type="button" class="role" hidden></button>
+    <button type="button" id="menu-btn" class="menu-btn" aria-controls="drawer" aria-expanded="false" aria-label="Menu" hidden>☰</button>
   </header>
   <div id="notices" class="notices" role="alert" hidden></div>
   <main id="main" class="app-main"></main>
   <nav id="nav" class="bottom-nav" hidden>
-    <button type="button" id="menu-btn" class="menu-btn" aria-controls="drawer" aria-expanded="false">☰ Menu</button>
     <a href="#/events" data-view="events" class="home-btn">Home</a>
     <a href="#/add" data-view="add" class="add">+ Add</a>
   </nav>
@@ -37,6 +36,10 @@
     <a href="#/contacts" data-view="contacts">Contacts</a>
     <p class="drawer-section">Settings</p>
     <a href="#/settings" data-view="settings">Home location</a>
+    <div class="drawer-foot">
+      <span id="role" class="hint"></span>
+      <button type="button" id="sign-out" class="link">Sign out</button>
+    </div>
   </aside>
   <script type="module" src="app.js"></script>
 </body>

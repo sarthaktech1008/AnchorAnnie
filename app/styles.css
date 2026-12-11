@@ -38,7 +38,7 @@ a { color: var(--accent); }
   background: #000; border-bottom: 1px solid var(--line);
 }
 .app-header h1 { margin: 0; font-size: 1.1rem; flex: 1; color: var(--accent); letter-spacing: 0.02em; }
-.sync, .role {
+.sync {
   min-height: 36px; padding: 0 12px; border-radius: 18px;
   font-size: 0.85rem; font-weight: 600; background: var(--card); color: var(--muted); border: 1px solid var(--line);
 }
@@ -69,19 +69,20 @@ a { color: var(--accent); }
 }
 .bottom-nav a.active { color: var(--accent); }
 .bottom-nav a.add { color: var(--on-accent); background: var(--accent); margin: 8px; border-radius: 12px; }
-.bottom-nav .menu-btn {
-  flex: 1; background: none; color: var(--muted); font-weight: 600; border-radius: 0; min-height: 0;
+.app-header .menu-btn {
+  min-width: 44px; min-height: 40px; padding: 0 10px; border-radius: 10px;
+  font-size: 1.3rem; line-height: 1; background: var(--card); color: var(--accent); border: 1px solid var(--line);
 }
-.bottom-nav .menu-btn[aria-expanded="true"] { color: var(--accent); }
+.app-header .menu-btn[aria-expanded="true"] { background: var(--accent-soft); }
 
 /* ----- side menu ----- */
 .drawer-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,0.6); }
 .drawer {
-  position: fixed; top: 0; bottom: 0; left: 0; z-index: 21; width: min(300px, 82vw);
+  position: fixed; top: 0; bottom: 0; right: 0; z-index: 21; width: min(300px, 82vw);
   display: flex; flex-direction: column; overflow-y: auto;
   padding: calc(14px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom));
-  background: var(--card); border-right: 1px solid var(--line);
-  transform: translateX(-100%); transition: transform 0.2s ease;
+  background: var(--card); border-left: 1px solid var(--line);
+  transform: translateX(100%); transition: transform 0.2s ease;
 }
 body.drawer-open .drawer { transform: none; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 0 18px 8px; color: var(--accent); font-size: 1.1rem; }
@@ -93,6 +94,11 @@ body.drawer-open .drawer { transform: none; }
   color: var(--fg); font-weight: 600; text-decoration: none; border-left: 3px solid transparent;
 }
 .drawer a.active { color: var(--accent); background: var(--accent-soft); border-left-color: var(--accent); }
+.drawer-foot {
+  margin-top: auto; display: flex; justify-content: space-between; align-items: center;
+  padding: 18px 18px 0; border-top: 1px solid var(--line);
+}
+.drawer-foot .link { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
 
 /* ----- Upcoming / Past panel ----- */

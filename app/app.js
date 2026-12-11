@@ -8,12 +8,13 @@ const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 const statusEl = document.getElementById('sync-status');
 const roleEl = document.getElementById('role');
+const menuBtnEl = document.getElementById('menu-btn');
 
 // ---------- passcode screen ----------
 
 function renderPasscode() {
   nav.hidden = true;
-  roleEl.hidden = true;
+  menuBtnEl.hidden = true;
   statusEl.hidden = true;
   main.innerHTML = `
     <form class="passcode" autocomplete="off">
@@ -488,6 +489,7 @@ function route() {
   // "+ Add" is never mistaken for Save.
   const inForm = view === 'add' || view === 'edit';
   nav.hidden = inForm;
+  menuBtnEl.hidden = inForm;
   document.body.classList.toggle('in-form', inForm);
   const id = param ? decodeURIComponent(param) : '';
   const v = view || 'events';
@@ -584,6 +586,17 @@ drawer.querySelector('.drawer-close').addEventListener('click', closeDrawer);
 drawer.addEventListener('click', (e) => { if (e.target.closest('a')) closeDrawer(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
+// Home while already on the calendar: no hashchange fires, so scroll up here.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href="#/events"]');
+  if (!a) return;
+  const here = location.hash === '#/events' || location.hash === '' || location.hash === '#/';
+  if (!here) return;
+  e.preventDefault();
+  closeDrawer();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
 // ---------- header status ----------
 
 function renderStatus(s) {
@@ -609,7 +622,8 @@ statusEl.addEventListener('click', () => store.sync());
 document.getElementById('notices').addEventListener('click', (e) => {
   if (e.target.closest('button')) store.dismissNotices();
 });
-roleEl.addEventListener('click', () => {
+document.getElementById('sign-out').addEventListener('click', () => {
+  closeDrawer();
   if (!confirm('Sign out on this phone? Events saved here stay here.')) return;
   store.clearSession();
   route();
@@ -621,8 +635,7 @@ let started = false;
 function start() {
   route();
   if (!store.getPasscode()) return;
-  roleEl.textContent = store.getRole() === 'owner' ? 'Owner' : 'Signed in';
-  roleEl.hidden = false;
+  roleEl.textContent = store.getRole() === 'owner' ? 'Signed in as owner' : 'Signed in';
   statusEl.hidden = false;
   if (!started) {
     started = true;
