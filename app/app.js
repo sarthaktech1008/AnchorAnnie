@@ -81,7 +81,8 @@ function eventRow(e) {
 }
 
 // Calendar state survives re-renders (e.g. when a sync lands).
-const cal = { month: todayIso().slice(0, 7), selected: todayIso(), tab: 'upcoming', scroll: 0 };
+const PAST_STEP = 10; // Home's Past tab shows the latest 10, then 10 more per tap
+const cal = { month: todayIso().slice(0, 7), selected: todayIso(), tab: 'upcoming', scroll: 0, pastLimit: PAST_STEP };
 
 /** Upcoming soonest first; past most recent first. Optional text filter. */
 function splitEvents(query = '') {
@@ -99,8 +100,10 @@ function splitEvents(query = '') {
 }
 
 /** Upcoming | Past tabs over one list. `scroll` makes it a fixed-height scrolling box. */
-function listPanel({ upcoming, past }, tab, { scroll }) {
-  const items = tab === 'past' ? past : upcoming;
+function listPanel({ upcoming, past }, tab, { scroll, pastLimit = Infinity }) {
+  const all = tab === 'past' ? past : upcoming;
+  const items = tab === 'past' ? past.slice(0, pastLimit) : upcoming;
+  const left = all.length - items.length;
   const empty = tab === 'past' ? 'No past events.' : 'Nothing coming up.';
   return `
     <section class="list-panel">
@@ -110,6 +113,7 @@ function listPanel({ upcoming, past }, tab, { scroll }) {
       </div>
       <div class="${scroll ? 'list-scroll' : 'list-plain'}">
         ${items.length ? `<ul class="events">${items.map(eventRow).join('')}</ul>` : `<p class="empty">${empty}</p>`}
+        ${left > 0 ? `<button type="button" class="secondary show-more">Show ${Math.min(PAST_STEP, left)} more <span class="hint">(${left} older)</span></button>` : ''}
       </div>
     </section>`;
 }
@@ -163,7 +167,7 @@ function renderEvents() {
         </a></li>`).join('')}</ul>` : '<p class="hint">Nothing on this day.</p>'}
       <a class="button secondary add-on-day" href="#/add/${cal.selected}">+ Add event on this day</a>
     </section>
-    ${lists.all.length ? listPanel(lists, cal.tab, { scroll: true })
+    ${lists.all.length ? listPanel(lists, cal.tab, { scroll: true, pastLimit: cal.pastLimit })
     : '<p class="empty">No events yet. Tap a day, then “Add event on this day”.</p>'}`;
 
   // The list scrolls inside its own box; keep its place across re-renders.
@@ -175,8 +179,14 @@ function renderEvents() {
   main.querySelectorAll('.list-panel [data-tab]').forEach((b) => b.addEventListener('click', () => {
     cal.tab = b.dataset.tab;
     cal.scroll = 0;
+    cal.pastLimit = PAST_STEP;
     renderEvents();
   }));
+  const more = main.querySelector('.list-panel .show-more');
+  if (more) more.addEventListener('click', () => {
+    cal.pastLimit += PAST_STEP;
+    renderEvents(); // keeps the box's scroll position, so the new rows appear below
+  });
 
   renderMonth(main.querySelector('.calendar'), {
     month: cal.month,
